@@ -86,7 +86,13 @@ After changing web code, run `npm run build && npx cap sync android` again befor
 
 ### With GitHub Actions
 
-A ready workflow is at `.github/workflows/android-debug.yml`. Push the project to GitHub, open the repository's **Actions** tab, select **Build Android debug APK**, and choose **Run workflow**. The workflow builds the web game, syncs Capacitor, runs Gradle, and uploads the APK as a workflow artifact named `hub-dam-colony-debug-apk`. The workflow has not been run on GitHub from this workspace; the equivalent local Gradle build was run and passed.
+A workflow is at `.github/workflows/android-debug.yml`. It runs on every push to `main` and can be started by hand from the repository's **Actions** tab (**Build Android debug APK** -> **Run workflow**). It builds the web game, syncs Capacitor, runs Gradle, uploads the APK as a workflow artifact named `hub-dam-colony-debug-apk`, and on `main` builds also attaches the APK to the [v0.1.0-phase1 test release](https://github.com/Harisharoon299/My-3D-Game/releases/tag/v0.1.0-phase1).
+
+### Direct download
+
+On a phone, open the [Releases page](https://github.com/Harisharoon299/My-3D-Game/releases) and download `hub-dam-colony-debug.apk` from the **Hub Dam Colony - Phase 1 (Test APK)** release. You can also download it from the repository file: [`artifacts/hub-dam-colony-debug.apk`](https://github.com/Harisharoon299/My-3D-Game/raw/main/artifacts/hub-dam-colony-debug.apk).
+
+After the download, open the APK on the phone and allow "Install unknown apps" for the browser if Android asks.
 
 For a Play Store release you will also need a release keystore and an app bundle; that signing setup is not part of Phase 1.
 
