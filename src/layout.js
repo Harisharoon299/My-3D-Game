@@ -1,21 +1,47 @@
 import * as THREE from 'three';
 import { Builder, plotMatrix, localPoint } from './Builder.js';
 import { mulberry32 } from './textures.js';
+import { buildTrees } from './Trees.js';
+import { WorldModels } from './models.js';
 
 const PI = Math.PI;
 const HALF_PI = PI / 2;
 
+// Natural, sun-bleached Pakistani house colours. Real PBR scans carry the surface detail.
 const WALL_PALETTE = [
-  0xf0e3cc, 0xf3eee2, 0xecc7a6, 0xdec49a, 0xd3dfd0, 0xcbdbe2,
-  0xe4c4b9, 0xecd486, 0xd2cec6, 0xf8f4ec, 0xd9a88b, 0xd6d0df,
+  0xf3ebdc, 0xeee6d7, 0xe9dcc6, 0xeadfcb, 0xe6e0d4, 0xf0e8da,
+  0xe0d4c0, 0xe9dcc9, 0xf1ece2, 0xe5d8c2,
 ];
-const BOUNDARY_PALETTE = [0xcfc3ad, 0xbdb5a6, 0xd6c8af, 0xc4b39a, 0xc9c3ba, 0xbab2a3];
-const ROOF_PALETTE = [0xcfc9be, 0xbdb7ad, 0xdad2c4, 0xb0aba4, 0xc7c1b6];
-const DOOR_PALETTE = [0x5c3b25, 0x24563f, 0x1f486a, 0x6e2a2a, 0x4b3523, 0x2d5a63];
-const GATE_PALETTE = [0x2e4d42, 0x273c57, 0x4b3a2a, 0x555a5f, 0x7a1f24, 0x365a6b];
-const GLASS_PALETTE = [0x203746, 0x1c2e3b, 0x274553, 0x182b35];
+const WHITE_WALLS = [0xf6f3ec, 0xf1eee6, 0xeeebe3, 0xf4f0e7];
+const BOUNDARY_PALETTE = [0xe2d8c6, 0xd8cdb9, 0xe6dccb, 0xcec3b1, 0xdcd2c2, 0xc9c1b3];
+const ROOF_PALETTE = [0xc8c0b2, 0xbeb6a8, 0xd0c8ba, 0xb4ada0, 0xc2baad];
+const DOOR_PALETTE = [0x5a3c26, 0x254e3a, 0x264663, 0x632d26, 0x4b3523, 0x2d555c];
+const GATE_PALETTE = [0x335244, 0x2b3f55, 0x4b3a2a, 0x4e5357, 0x6b2426, 0x385a68];
+const GLASS_PALETTE = [0x3b586b, 0x334c5c, 0x466579, 0x2c4250];
 
-export function buildWorld(scene, textures, materials) {
+const POWER_POLE_Z = [];
+for (let i = 0; i < 12; i++) POWER_POLE_Z.push(-150 + i * 27.2);
+
+// Parked vehicles use real GLB models; each entry is one parked vehicle.
+const VEHICLES = [
+  { type: 'sedan', x: 87.0, z: 62, rot: 0, tint: 0xf2f2ef, desat: 0.9, bright: 1.22 },
+  { type: 'hatchback', x: 97.2, z: -8, rot: PI, tint: 0xb9bec4, desat: 0.9, bright: 1.18 },
+  { type: 'suv', x: 97.4, z: 132, rot: PI, tint: 0x4d5560, desat: 0.88, bright: 1.2 },
+  { type: 'hatchback', x: 30.9, z: -35, rot: 0, tint: 0xf0efe9, desat: 0.9, bright: 1.24 },
+  { type: 'sedan', x: 30.6, z: -52.2, rot: 0, tint: 0xe9e7df, desat: 0.9, bright: 1.22 },
+  { type: 'hatchback', x: 30.7, z: -78.5, rot: 0, tint: 0xa9b6bd, desat: 0.9, bright: 1.2 },
+  { type: 'motorcycle', x: 31.7, z: -63.5, rot: HALF_PI + 0.15, tint: 0x2f4f7a, desat: 0.5, bright: 1.0 },
+  { type: 'sedan', x: 87.2, z: 22, rot: 0, tint: 0x9fa7ad, desat: 0.9, bright: 1.2 },
+  { type: 'sedan', x: 97.0, z: 86, rot: PI, tint: 0x3e5876, desat: 0.86, bright: 1.25 },
+  { type: 'pickup', x: 60, z: -116.2, rot: HALF_PI, tint: 0xe9e7e0, desat: 0.9, bright: 1.24 },
+  { type: 'tuktuk', x: 25.9, z: -67, rot: PI, scale: 1.0, tint: 0xe0aa2c, desat: 0.35, bright: 0.95 },
+  { type: 'tuktuk', x: 96.3, z: 92, rot: PI, tint: 0x2f6b4c, desat: 0.4, bright: 0.95 },
+  { type: 'motorcycle', x: 24.4, z: -31, rot: HALF_PI + 0.1, tint: 0x8f2b25, desat: 0.6, bright: 1.05 },
+  { type: 'moped', x: 22.9, z: -29, rot: HALF_PI - 0.08, tint: 0x8c2f28, desat: 0.55, bright: 1.02 },
+  { type: 'moped', x: 79.7, z: -64, rot: 0.2, tint: 0x3a3d40, desat: 0.6, bright: 0.95 },
+];
+
+export async function buildWorld(scene, textures, materials, timeUniform) {
   const builder = new Builder();
   const rng = mulberry32(20261222);
   const colliders = [];
@@ -24,10 +50,16 @@ export function buildWorld(scene, textures, materials) {
     buildings: [],
     fields: [],
     trees: [],
+    vehicles: [],
     home: { x: -63.4, z: -35.0 },
   };
   const trees = [];
   const signMatCache = new Map();
+  const worldModels = new WorldModels(scene);
+  const modelsReady = Promise.all([
+    worldModels.loadVehicleTypes([...new Set(VEHICLES.map((v) => v.type))]),
+    worldModels.loadPowerPole(),
+  ]);
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -47,7 +79,7 @@ export function buildWorld(scene, textures, materials) {
 
   function getSignMaterial(tex) {
     if (!signMatCache.has(tex)) {
-      signMatCache.set(tex, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0 }));
+      signMatCache.set(tex, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.05, envMapIntensity: 0.6 }));
     }
     return signMatCache.get(tex);
   }
@@ -75,48 +107,86 @@ export function buildWorld(scene, textures, materials) {
   }
 
   function addBoundaryBoxes(parent, w, d, h, color, opts = {}) {
-    const th = 0.24;
+    const th = 0.26;
     const gateW = opts.gateW ?? 3.2;
     const wallKey = opts.key ?? 'plaster';
-    const capCol = opts.capCol ?? 0xb9b2a5;
-    const capH = 0.09;
+    const capCol = opts.capCol ?? 0xc9beab;
+    const capH = 0.11;
+    const trimCol = 0xbfb5a4;
     const frontSeg = (w - gateW) / 2;
-    // sides
+    const pillarCol = opts.pillarCol ?? capCol;
+    // sides with plinth, coping and intermediate piers
     for (const sx of [-1, 1]) {
-      builder.box(wallKey, th, h, d, { x: sx * (w / 2 - th / 2), y: h / 2, z: 0, uv: 2.2, color }, parent);
-      builder.box('concrete', th + 0.1, capH, d + 0.1, { x: sx * (w / 2 - th / 2), y: h + capH / 2, z: 0, uv: 1.8, color: capCol }, parent);
-      addCollider(parent, sx * (w / 2 - th / 2), 0, th, d, h + capH + 0.1, 'wall');
+      const x = sx * (w / 2 - th / 2);
+      builder.box(wallKey, th, h, d, { x, y: h / 2, z: 0, uv: 2.4, color }, parent);
+      builder.box('concrete', th + 0.07, 0.34, d + 0.04, { x, y: 0.17, z: 0, uv: 2.0, color: trimCol }, parent);
+      builder.box('concrete', th + 0.14, capH, d + 0.14, { x, y: h + capH / 2, z: 0, uv: 1.8, color: capCol }, parent);
+      const n = Math.max(1, Math.floor(d / 5.6));
+      for (let i = 1; i < n; i++) {
+        const z = -d / 2 + (i * d) / n;
+        builder.box('concrete', th + 0.13, h + 0.14, 0.4, { x, y: (h + 0.14) / 2, z, uv: 2.0, color: pillarCol }, parent);
+        builder.box('concrete', th + 0.22, 0.09, 0.52, { x, y: h + 0.185, z, uv: 1.6, color: capCol }, parent);
+      }
+      addCollider(parent, x, 0, th, d, h + capH + 0.1, 'wall');
     }
     // back
-    builder.box(wallKey, w, h, th, { x: 0, y: h / 2, z: -d / 2 + th / 2, uv: 2.2, color }, parent);
-    builder.box('concrete', w + 0.1, capH, th + 0.1, { x: 0, y: h + capH / 2, z: -d / 2 + th / 2, uv: 1.8, color: capCol }, parent);
+    builder.box(wallKey, w, h, th, { x: 0, y: h / 2, z: -d / 2 + th / 2, uv: 2.4, color }, parent);
+    builder.box('concrete', w + 0.07, 0.34, th + 0.05, { x: 0, y: 0.17, z: -d / 2 + th / 2, uv: 2.0, color: trimCol }, parent);
+    builder.box('concrete', w + 0.14, capH, th + 0.14, { x: 0, y: h + capH / 2, z: -d / 2 + th / 2, uv: 1.8, color: capCol }, parent);
     addCollider(parent, 0, -d / 2 + th / 2, w, th, h + capH + 0.1, 'wall');
     // front (left and right of gate)
     for (const sx of [-1, 1]) {
       const cx = sx * (gateW / 2 + frontSeg / 2);
-      builder.box(wallKey, frontSeg, h, th, { x: cx, y: h / 2, z: d / 2 - th / 2, uv: 2.2, color }, parent);
-      builder.box('concrete', frontSeg + 0.1, capH, th + 0.1, { x: cx, y: h + capH / 2, z: d / 2 - th / 2, uv: 1.8, color: capCol }, parent);
-      addCollider(parent, cx, d / 2 - th / 2, frontSeg, th, h + capH + 0.1, 'wall');
+      const z = d / 2 - th / 2;
+      builder.box(wallKey, frontSeg, h, th, { x: cx, y: h / 2, z, uv: 2.4, color }, parent);
+      builder.box('concrete', frontSeg + 0.04, 0.34, th + 0.07, { x: cx, y: 0.17, z, uv: 2.0, color: trimCol }, parent);
+      builder.box('concrete', frontSeg + 0.16, capH, th + 0.14, { x: cx, y: h + capH / 2, z, uv: 1.8, color: capCol }, parent);
+      const n = Math.max(1, Math.floor(frontSeg / 4.4));
+      for (let i = 1; i < n; i++) {
+        const px = sx * (gateW / 2 + (i * frontSeg) / n);
+        builder.box('concrete', 0.42, h + 0.16, th + 0.13, { x: px, y: (h + 0.16) / 2, z, uv: 2.0, color: pillarCol }, parent);
+        builder.box('concrete', 0.54, 0.1, th + 0.24, { x: px, y: h + 0.205, z, uv: 1.6, color: capCol }, parent);
+      }
+      addCollider(parent, cx, z, frontSeg, th, h + capH + 0.1, 'wall');
     }
-    // gate posts
+    // gate posts with moulded caps and a small lantern each
     for (const sx of [-1, 1]) {
-      builder.box('concrete', 0.44, h + 0.45, 0.44, { x: sx * (gateW / 2 + 0.02), y: (h + 0.45) / 2, z: d / 2 - th / 2, uv: 1.6, color: capCol }, parent);
-      builder.box('concrete', 0.56, 0.1, 0.56, { x: sx * (gateW / 2 + 0.02), y: h + 0.5, z: d / 2 - th / 2, uv: 1.6, color: capCol }, parent);
+      const px = sx * (gateW / 2 + 0.04);
+      const pz = d / 2 - th / 2;
+      builder.box('concrete', 0.5, h + 0.62, 0.5, { x: px, y: (h + 0.62) / 2, z: pz, uv: 2.0, color: capCol }, parent);
+      builder.box('concrete', 0.64, 0.11, 0.64, { x: px, y: h + 0.67, z: pz, uv: 1.6, color: 0xd6ccba }, parent);
+      builder.box('concrete', 0.7, 0.08, 0.7, { x: px, y: h + 0.765, z: pz, uv: 1.6, color: 0xd6ccba }, parent);
+      builder.box('metal', 0.2, 0.26, 0.2, { x: px, y: h + 0.94, z: pz, color: 0x2f3336 }, parent);
+      builder.box('lamp', 0.15, 0.16, 0.15, { x: px, y: h + 0.92, z: pz, color: 0xffe9bd }, parent);
+      builder.box('metal', 0.25, 0.05, 0.25, { x: px, y: h + 1.085, z: pz, color: 0x2f3336 }, parent);
     }
   }
 
   function addGate(parent, frontZ, gateW, color, h = 2.0) {
-    const innerW = gateW - 0.86;
-    const z = frontZ - 0.32;
-    builder.box('metal', innerW, h, 0.07, { x: 0, y: 0.12 + h / 2, z, color }, parent);
-    for (let i = 0; i < 7; i++) {
-      const gx = -innerW / 2 + 0.18 + (i * (innerW - 0.36)) / 6;
-      builder.box('metal', 0.045, h + 0.06, 0.09, { x: gx, y: 0.12 + h / 2, z: z + 0.06, color }, parent);
+    const innerW = gateW - 0.88;
+    const z = frontZ - 0.36;
+    const y0 = 0.14;
+    // welded frame
+    builder.box('metal', innerW + 0.08, 0.085, 0.085, { x: 0, y: y0 + h, z, color }, parent);
+    builder.box('metal', innerW + 0.08, 0.085, 0.085, { x: 0, y: y0 + 0.06, z, color }, parent);
+    for (const sx of [-1, 1]) {
+      builder.box('metal', 0.09, h + 0.04, 0.09, { x: sx * (innerW / 2), y: y0 + h / 2 + 0.02, z, color }, parent);
     }
-    builder.box('metal', innerW + 0.04, 0.07, 0.11, { x: 0, y: 0.12 + h, z: z + 0.05, color }, parent);
-    builder.box('metal', innerW + 0.04, 0.07, 0.11, { x: 0, y: 0.22, z: z + 0.05, color }, parent);
-    // handle + lock
-    builder.box('metal', 0.06, 0.22, 0.12, { x: innerW * 0.22, y: 1.1, z: z + 0.1, color: 0xb8b8b0 }, parent);
+    builder.box('metal', 0.075, h, 0.095, { x: 0, y: y0 + h / 2, z, color }, parent);
+    // vertical slats with narrow gaps read as a real sheeted gate
+    const slats = Math.max(8, Math.round(innerW / 0.16));
+    for (let i = 0; i < slats; i++) {
+      const gx = -innerW / 2 + 0.08 + (i * (innerW - 0.16)) / (slats - 1);
+      builder.box('metal', 0.092, h - 0.12, 0.032, { x: gx, y: y0 + h / 2 + 0.01, z: z + 0.045, color }, parent);
+    }
+    // mid rail, X-brace and handles
+    builder.box('metal', innerW, 0.065, 0.04, { x: 0, y: y0 + h * 0.52, z: z + 0.075, color }, parent);
+    builder.box('metal', innerW * 0.48, 0.05, 0.032, { x: -innerW * 0.25, y: y0 + h * 0.5, z: z + 0.08, rz: 0.36, color }, parent);
+    builder.box('metal', innerW * 0.48, 0.05, 0.032, { x: innerW * 0.25, y: y0 + h * 0.5, z: z + 0.08, rz: -0.36, color }, parent);
+    for (const sx of [-1, 1]) {
+      builder.box('metal', 0.055, 0.24, 0.1, { x: sx * 0.13, y: y0 + 1.08, z: z + 0.11, color: 0xb9b6ab }, parent);
+    }
+    builder.box('metal', 0.15, 0.09, 0.11, { x: 0, y: y0 + 1.22, z: z + 0.12, color: 0x24272a }, parent);
   }
 
   // ---------------------------------------------------------------------------
@@ -200,22 +270,24 @@ export function buildWorld(scene, textures, materials) {
 
         // asphalt slab
         if (horizontal) {
-          builder.box('asphalt', len + 0.02, 0.06, r.width, { x: mid, y: 0.005, z: r.z1, uv: 3.6, color: 0xffffff });
+          builder.box('asphalt', len + 0.02, 0.06, r.width, { x: mid, y: 0.005, z: r.z1, uv: 3.4, color: 0xabadae });
         } else {
-          builder.box('asphalt', r.width, 0.06, len + 0.02, { x: r.x1, y: 0.005, z: mid, uv: 3.6, color: 0xffffff });
+          builder.box('asphalt', r.width, 0.06, len + 0.02, { x: r.x1, y: 0.005, z: mid, uv: 3.4, color: 0xabadae });
         }
 
-        // raised sidewalks on both sides, clipped back at junctions
+        // paved sidewalks with a raised concrete kerb, clipped back at junctions
         const sLen = len - ga - gb;
         if (sLen > 0.7) {
           const sMid = (a + ga + b - gb) / 2;
           const sw = r.sw;
           for (const side of [-1, 1]) {
-            const col = [0xeee7d9, 0xdfd7c8, 0xd5cdbf, 0xe8dfd0][Math.floor(rng() * 4)];
+            const col = [0xf0e8da, 0xe6ddcf, 0xece3d6, 0xf3ebde][Math.floor(rng() * 4)];
             if (horizontal) {
-              builder.box('concrete', sLen, 0.16, sw, { x: sMid, y: 0.01, z: r.z1 + side * (r.width / 2 + sw / 2), uv: 2.2, color: col });
+              builder.box('pavers', sLen, 0.16, sw, { x: sMid, y: 0.012, z: r.z1 + side * (r.width / 2 + sw / 2), uv: 1.9, color: col });
+              builder.box('concrete', sLen + 0.02, 0.22, 0.15, { x: sMid, y: 0.012, z: r.z1 + side * (r.width / 2 + 0.04), uv: 1.7, color: 0xc7bfb1 });
             } else {
-              builder.box('concrete', sw, 0.16, sLen, { x: r.x1 + side * (r.width / 2 + sw / 2), y: 0.01, z: sMid, uv: 2.2, color: col });
+              builder.box('pavers', sw, 0.16, sLen, { x: r.x1 + side * (r.width / 2 + sw / 2), y: 0.012, z: sMid, uv: 1.9, color: col });
+              builder.box('concrete', 0.15, 0.22, sLen + 0.02, { x: r.x1 + side * (r.width / 2 + 0.04), y: 0.012, z: sMid, uv: 1.7, color: 0xc7bfb1 });
             }
           }
         }
@@ -245,6 +317,24 @@ export function buildWorld(scene, textures, materials) {
       }
     }
 
+    // manhole covers and tar repair patches break up the long asphalt surfaces
+    const covers = [
+      [92.4, 34, 0], [91.4, -58, 0], [28.7, -44, 0], [27.3, 96, 0], [-38, -10.7, 1], [58, -118.4, 1],
+      [91.8, 150, 0], [-28.8, 48.4, 1], [28.6, 132, 0],
+    ];
+    for (const [cx, cz, horiz] of covers) {
+      builder.cyl('metal', 0.37, 0.37, 0.018, 14, { x: cx, y: 0.044, z: cz, color: 0x4a4741 });
+      builder.torus('metal', 0.3, 0.025, 5, 16, { x: cx, y: 0.055, z: cz, rx: HALF_PI, color: 0x6a655d });
+      builder.box('metal', 0.42, 0.012, 0.035, { x: cx, y: 0.055, z: cz, ry: horiz ? 0.4 : 1.2, color: 0x2f2d2a });
+    }
+    const patches = [
+      [90.2, 46, 0, 0.8, 2.6], [93.6, -36, 0, 1.1, 3.4], [26.2, -16, 0, 0.7, 2.2], [29.8, 58, 0, 0.9, 2.8],
+      [-52, -11.6, 1, 2.6, 0.7], [62, -116.6, 1, 3.2, 0.8], [92.6, 108, 0, 0.9, 2.2], [-58, 46.8, 1, 2.2, 0.65],
+    ];
+    for (const [px, pz, horiz, pw, pd] of patches) {
+      builder.box('solidDark', horiz ? pd : pw, 0.006, horiz ? pw : pd, { x: px, y: 0.039, z: pz, color: 0x55575a });
+    }
+
     // Curved link at the south end (V3 to Hub Dam Road), as in the satellite view
     addLinkRoad(28, 166, 58, 179, 5.2, 0.85);
     addLinkRoad(58, 179, 92, 183, 5.2, 0.85);
@@ -256,9 +346,10 @@ export function buildWorld(scene, textures, materials) {
     const len = Math.hypot(dx, dz);
     const rot = Math.atan2(dx, dz);
     const parent = plotMatrix((x1 + x2) / 2, (z1 + z2) / 2, rot);
-    builder.box('asphalt', width, 0.06, len + 0.1, { x: 0, y: 0.005, z: 0, uv: 3.6 }, parent);
+    builder.box('asphalt', width, 0.06, len + 0.1, { x: 0, y: 0.005, z: 0, uv: 3.4, color: 0xabadae }, parent);
     for (const side of [-1, 1]) {
-      builder.box('concrete', sw, 0.16, len - 1.0, { x: side * (width / 2 + sw / 2), y: 0.01, z: 0, uv: 2.2, color: 0xdcd4c6 }, parent);
+      builder.box('pavers', sw, 0.16, len - 1.0, { x: side * (width / 2 + sw / 2), y: 0.012, z: 0, uv: 1.9, color: 0xd6cdbf }, parent);
+      builder.box('concrete', 0.15, 0.22, len - 1.0, { x: side * (width / 2 + 0.04), y: 0.012, z: 0, uv: 1.7, color: 0xc7bfb1 }, parent);
     }
     for (let s = -len / 2 + 2.0; s + 2.0 < len / 2 - 1.0; s += 5.6) {
       builder.box('paint', 0.1, 0.012, 2.0, { x: 0, y: 0.041, z: s + 1.0, color: 0xdad4c4 }, parent);
@@ -273,20 +364,23 @@ export function buildWorld(scene, textures, materials) {
     const { x, z, w, d, rot = 0, floors = 1, style = 'plaster' } = spec;
     const parent = plotMatrix(x, z, rot);
     const rr = mulberry32(spec.seed ?? Math.floor(rng() * 1e9));
-    const wallCol = spec.color ?? WALL_PALETTE[Math.floor(rr() * WALL_PALETTE.length)];
+    const whiteHouse = !spec.color && style !== 'brick' && rr() < 0.5;
+    const wallCol = spec.color ?? (whiteHouse ? WHITE_WALLS[Math.floor(rr() * WHITE_WALLS.length)] : WALL_PALETTE[Math.floor(rr() * WALL_PALETTE.length)]);
     const wallBound = spec.boundColor ?? BOUNDARY_PALETTE[Math.floor(rr() * BOUNDARY_PALETTE.length)];
     const roofCol = ROOF_PALETTE[Math.floor(rr() * ROOF_PALETTE.length)];
     const doorCol = DOOR_PALETTE[Math.floor(rr() * DOOR_PALETTE.length)];
     const gateCol = GATE_PALETTE[Math.floor(rr() * GATE_PALETTE.length)];
     const glassCol = GLASS_PALETTE[Math.floor(rr() * GLASS_PALETTE.length)];
-    const wallKey = style === 'brick' ? 'brick' : 'plaster';
-    const wallUv = style === 'brick' ? 1.5 : 2.5;
-    const frameCol = 0xf1ede4;
-    const trimCol = 0xc4bcae;
+    const wallKey = style === 'brick' ? 'brick' : (whiteHouse ? 'plasterWhite' : 'plaster');
+    const wallUv = style === 'brick' ? 1.7 : 2.3;
+    const frameCol = 0xe9e4da;
+    const trimCol = 0xbdb5a7;
+    const boundKey = rr() < 0.16 ? 'concrete' : (rr() < 0.62 ? 'plasterWhite' : 'plaster');
+    const side = rr() < 0.5 ? 1 : -1;
 
     // outer boundary wall with a gate
     const bH = 2.15;
-    addBoundaryBoxes(parent, w, d, bH, wallBound, { gateW: 3.2 });
+    addBoundaryBoxes(parent, w, d, bH, wallBound, { gateW: 3.2, key: boundKey, pillarCol: 0xcfc5b4, capCol: 0xc4b9a7 });
     const gateW = 3.2;
     addGate(parent, d / 2, gateW, gateCol, 2.0);
     addCollider(parent, 0, d / 2 - 0.2, gateW, 0.32, 2.8, 'gate');
@@ -300,116 +394,188 @@ export function buildWorld(scene, textures, materials) {
     const zf = zc + bd / 2;
     const zb = zc - bd / 2;
 
-    builder.box('concrete', bw + 0.26, 0.4, bd + 0.26, { x: 0, y: 0.2, z: zc, uv: 2.0, color: 0xb5aea1 }, parent);
-    const wallH = floors * 3.15;
-    builder.box(wallKey, bw, wallH, bd, { x: 0, y: 0.4 + wallH / 2, z: zc, uv: wallUv, color: wallCol }, parent);
+    builder.box('concrete', bw + 0.26, 0.42, bd + 0.26, { x: 0, y: 0.21, z: zc, uv: 2.0, color: 0xa39a8d }, parent);
+    const wallH = floors * 3.5;
+    builder.box(wallKey, bw, wallH, bd, { x: 0, y: 0.42 + wallH / 2, z: zc, uv: wallUv, color: wallCol }, parent);
 
+    // plinth band, corner pilasters and floor string courses give the facade real depth
+    builder.box('concrete', bw + 0.08, 0.24, 0.07, { x: 0, y: 0.55, z: zf + 0.035, uv: 1.8, color: trimCol }, parent);
+    for (const sx of [-1, 1]) {
+      builder.box(wallKey, 0.38, wallH + 0.1, 0.16, { x: sx * (bw / 2 - 0.12), y: 0.42 + wallH / 2, z: zf + 0.035, uv: wallUv, color: wallCol }, parent);
+      builder.box(wallKey, 0.16, wallH + 0.1, 0.38, { x: sx * (bw / 2 + 0.02), y: 0.42 + wallH / 2, z: zf - 0.12, uv: wallUv, color: wallCol }, parent);
+      builder.box('concrete', 0.2, 0.16, 0.46, { x: sx * (bw / 2 - 0.12), y: 0.84, z: zf + 0.05, uv: 1.4, color: trimCol }, parent);
+    }
+    builder.box('concrete', bw + 0.09, 0.2, 0.08, { x: 0, y: 0.42 + 3.5, z: zf + 0.045, uv: 1.8, color: trimCol }, parent);
     if (floors > 1) {
-      builder.box('concrete', bw + 0.16, 0.16, bd + 0.16, { x: 0, y: 0.4 + 3.15, z: zc, uv: 2.0, color: trimCol }, parent);
+      builder.box('concrete', bw + 0.2, 0.2, bd + 0.2, { x: 0, y: 0.42 + 3.5, z: zc, uv: 2.0, color: trimCol }, parent);
+      builder.box('paint', bw + 0.05, 0.16, 0.05, { x: 0, y: 0.42 + 3.5 - 0.16, z: zf + 0.08, color: 0x8e8578 }, parent);
+      builder.box('paint', bw + 0.05, 0.16, 0.05, { x: 0, y: 0.42 + 3.5 + 0.16, z: zf + 0.08, color: 0x8e8578 }, parent);
     }
 
-    const roofBase = 0.4 + wallH;
+    const roofBase = 0.42 + wallH;
     const slabTop = roofBase + 0.24;
     builder.box('roof', bw + 0.35, 0.24, bd + 0.35, { x: 0, y: roofBase + 0.12, z: zc, uv: 2.8, color: roofCol }, parent);
     const pW = bw + 0.35;
     const pD = bd + 0.35;
-    const pH = 0.65;
+    const pH = 0.68;
     builder.box(wallKey, pW, pH, 0.18, { x: 0, y: slabTop + pH / 2, z: zc + pD / 2 - 0.09, uv: wallUv, color: wallCol }, parent);
     builder.box(wallKey, pW, pH, 0.18, { x: 0, y: slabTop + pH / 2, z: zc - pD / 2 + 0.09, uv: wallUv, color: wallCol }, parent);
     builder.box(wallKey, 0.18, pH, pD, { x: pW / 2 - 0.09, y: slabTop + pH / 2, z: zc, uv: wallUv, color: wallCol }, parent);
     builder.box(wallKey, 0.18, pH, pD, { x: -pW / 2 + 0.09, y: slabTop + pH / 2, z: zc, uv: wallUv, color: wallCol }, parent);
-    const parapetTop = slabTop + pH;
+    // pale coping stones along every parapet edge
+    const copeCol = 0xd3c9b9;
+    for (const sz of [-1, 1]) builder.box('concrete', pW + 0.12, 0.075, 0.26, { x: 0, y: slabTop + pH + 0.037, z: zc + sz * (pD / 2 - 0.09), uv: 1.7, color: copeCol }, parent);
+    for (const sx of [-1, 1]) builder.box('concrete', 0.26, 0.075, pD + 0.12, { x: sx * (pW / 2 - 0.09), y: slabTop + pH + 0.037, z: zc, uv: 1.7, color: copeCol }, parent);
+    const parapetTop = slabTop + pH + 0.075;
+    // rain-water downpipe on the front corner
+    builder.box('metal', 0.075, wallH + pH, 0.075, { x: -side * (bw / 2 - 0.32), y: 0.42 + (wallH + pH) / 2, z: zf + 0.095, color: 0x736c60 }, parent);
 
     // front door + canopy + step
-    const side = rr() < 0.5 ? 1 : -1;
     const doorX = -side * bw * 0.27;
-    builder.box('paint', 1.38, 2.55, 0.1, { x: doorX, y: 0.4 + 1.275, z: zf + 0.035, color: frameCol }, parent);
-    builder.box('wood', 1.1, 2.28, 0.1, { x: doorX, y: 0.4 + 1.14, z: zf + 0.09, uv: 1.2, color: doorCol }, parent);
-    builder.box('metal', 0.06, 0.18, 0.06, { x: doorX + 0.36, y: 1.5, z: zf + 0.16, color: 0xd7b25a }, parent);
-    builder.box('concrete', 1.9, 0.17, 0.95, { x: doorX, y: 0.085, z: zf + 0.5, uv: 1.6, color: trimCol }, parent);
-    builder.box('concrete', 2.05, 0.13, 0.95, { x: doorX, y: 3.02, z: zf + 0.42, uv: 1.6, color: trimCol }, parent);
+    const baseY = 0.42;
+    builder.box('paint', 1.42, 2.6, 0.1, { x: doorX, y: baseY + 1.3, z: zf + 0.035, color: frameCol }, parent);
+    builder.box('wood', 1.12, 2.32, 0.1, { x: doorX, y: baseY + 1.16, z: zf + 0.095, uv: 1.2, color: doorCol }, parent);
+    for (const py of [0.78, 1.72]) {
+      for (const px of [-0.25, 0.25]) {
+        builder.box('wood', 0.4, py < 1 ? 0.72 : 0.92, 0.045, { x: doorX + px, y: baseY + py, z: zf + 0.16, uv: 0.9, color: doorCol }, parent);
+      }
+    }
+    builder.box('metal', 0.055, 0.2, 0.065, { x: doorX + 0.42, y: baseY + 1.1, z: zf + 0.19, color: 0xd7b25a }, parent);
+    builder.box('metal', 0.16, 0.05, 0.08, { x: doorX + 0.37, y: baseY + 1.12, z: zf + 0.2, color: 0xd7b25a }, parent);
+    builder.box('concrete', 1.95, 0.18, 1.0, { x: doorX, y: 0.09, z: zf + 0.52, uv: 1.6, color: trimCol }, parent);
+    builder.box('concrete', 2.1, 0.14, 1.08, { x: doorX, y: baseY + 2.72, z: zf + 0.48, uv: 1.6, color: trimCol }, parent);
+    // electric meter, conduit and entrance light beside the door
+    builder.box('metal', 0.34, 0.44, 0.12, { x: doorX + side * 1.02, y: 1.75, z: zf + 0.075, color: 0x9c9d98 }, parent);
+    builder.box('paint', 0.2, 0.26, 0.03, { x: doorX + side * 1.02, y: 1.75, z: zf + 0.145, color: 0x2c3134 }, parent);
+    builder.box('paint', 0.055, 1.45, 0.055, { x: doorX + side * 1.02, y: 2.7, z: zf + 0.06, color: 0x87857d }, parent);
+    builder.box('metal', 0.16, 0.1, 0.22, { x: doorX + side * 0.92, y: 2.42, z: zf + 0.12, color: 0x34383b }, parent);
+    builder.box('lamp', 0.11, 0.1, 0.16, { x: doorX + side * 0.92, y: 2.36, z: zf + 0.16, color: 0xffe8b8 }, parent);
 
     const addFrontWindow = (wx, wy, ww = 1.28, wh = 1.36) => {
-      builder.box('paint', ww + 0.24, wh + 0.24, 0.07, { x: wx, y: wy, z: zf + 0.035, color: frameCol }, parent);
-      builder.box('glass', ww, wh, 0.06, { x: wx, y: wy, z: zf + 0.075, color: glassCol }, parent);
-      builder.box('metal', 0.055, wh, 0.045, { x: wx, y: wy, z: zf + 0.11, color: 0x4a4f52 }, parent);
-      builder.box('metal', ww, 0.055, 0.045, { x: wx, y: wy, z: zf + 0.11, color: 0x4a4f52 }, parent);
-      for (const gx of [-ww * 0.28, 0, ww * 0.28]) {
-        builder.box('metal', 0.04, wh + 0.08, 0.04, { x: wx + gx, y: wy, z: zf + 0.14, color: 0x585c5e }, parent);
+      // two-layer moulded surround
+      builder.box('concrete', ww + 0.38, wh + 0.4, 0.055, { x: wx, y: wy, z: zf + 0.035, uv: 1.5, color: 0xd6cec0 }, parent);
+      builder.box('paint', ww + 0.22, wh + 0.22, 0.075, { x: wx, y: wy, z: zf + 0.065, color: frameCol }, parent);
+      builder.box('glass', ww, wh, 0.06, { x: wx, y: wy, z: zf + 0.085, color: glassCol }, parent);
+      // dark reflective reveal behind the glass so the window reads as an interior, not a mirror
+      builder.box('paint', ww - 0.12, wh - 0.12, 0.015, { x: wx, y: wy, z: zf + 0.105, color: 0x121b22 }, parent);
+      builder.box('metal', 0.06, wh, 0.05, { x: wx, y: wy, z: zf + 0.14, color: 0x3f4447 }, parent);
+      builder.box('metal', ww, 0.06, 0.05, { x: wx, y: wy, z: zf + 0.14, color: 0x3f4447 }, parent);
+      // security grille
+      for (let i = -4; i <= 4; i++) {
+        builder.box('metal', 0.026, wh + 0.04, 0.03, { x: wx + (i * ww) / 9.2, y: wy, z: zf + 0.165, color: 0x4c5053 }, parent);
       }
-      builder.box('concrete', ww + 0.45, 0.08, 0.25, { x: wx, y: wy - wh / 2 - 0.1, z: zf + 0.12, uv: 1.5, color: trimCol }, parent);
-      builder.box('concrete', ww + 0.6, 0.09, 0.52, { x: wx, y: wy + wh / 2 + 0.24, z: zf + 0.25, uv: 1.5, color: trimCol }, parent);
+      for (const gy of [-wh * 0.27, 0.06, wh * 0.3]) {
+        builder.box('metal', ww + 0.02, 0.032, 0.035, { x: wx, y: wy + gy, z: zf + 0.17, color: 0x4c5053 }, parent);
+      }
+      // projecting sill and chhajja (sunshade) with brackets
+      builder.box('concrete', ww + 0.58, 0.095, 0.34, { x: wx, y: wy - wh / 2 - 0.14, z: zf + 0.17, uv: 1.5, color: 0xd0c7b8 }, parent);
+      builder.box('concrete', ww + 0.72, 0.1, 0.62, { x: wx, y: wy + wh / 2 + 0.28, z: zf + 0.31, uv: 1.5, color: 0xcfc6b7 }, parent);
+      for (const bx of [-ww / 2 - 0.18, ww / 2 + 0.18]) {
+        builder.box('concrete', 0.08, 0.26, 0.42, { x: wx + bx, y: wy + wh / 2 + 0.11, z: zf + 0.21, uv: 1.2, color: trimCol }, parent);
+      }
     };
 
     const addSideWindow = (sx, wy, ww = 1.25, wh = 1.36) => {
       const xx = sx * (bw / 2);
       const zz = zc + bd * 0.18;
-      builder.box('paint', 0.07, wh + 0.24, ww + 0.24, { x: xx + sx * 0.035, y: wy, z: zz, color: frameCol }, parent);
-      builder.box('glass', 0.06, wh, ww, { x: xx + sx * 0.075, y: wy, z: zz, color: glassCol }, parent);
-      builder.box('metal', 0.045, wh, 0.055, { x: xx + sx * 0.11, y: wy, z: zz, color: 0x4a4f52 }, parent);
-      for (const gy of [-wh * 0.28, wh * 0.28]) {
-        builder.box('metal', 0.045, 0.04, ww + 0.06, { x: xx + sx * 0.14, y: wy + gy, z: zz, color: 0x585c5e }, parent);
+      builder.box('concrete', 0.05, wh + 0.36, ww + 0.36, { x: xx + sx * 0.03, y: wy, z: zz, uv: 1.5, color: 0xd4ccbf }, parent);
+      builder.box('paint', 0.07, wh + 0.22, ww + 0.22, { x: xx + sx * 0.055, y: wy, z: zz, color: frameCol }, parent);
+      builder.box('glass', 0.06, wh, ww, { x: xx + sx * 0.085, y: wy, z: zz, color: glassCol }, parent);
+      builder.box('paint', 0.015, wh - 0.12, ww - 0.12, { x: xx + sx * 0.1, y: wy, z: zz, color: 0x121b22 }, parent);
+      builder.box('metal', 0.05, wh, 0.06, { x: xx + sx * 0.135, y: wy, z: zz, color: 0x3f4447 }, parent);
+      for (const gy of [-wh * 0.28, 0.04, wh * 0.28]) {
+        builder.box('metal', 0.04, 0.04, ww + 0.06, { x: xx + sx * 0.14, y: wy + gy, z: zz, color: 0x4c5053 }, parent);
       }
-      builder.box('concrete', 0.42, 0.09, ww + 0.55, { x: xx + sx * 0.2, y: wy + wh / 2 + 0.24, z: zz, uv: 1.5, color: trimCol }, parent);
+      builder.box('concrete', 0.4, 0.09, ww + 0.6, { x: xx + sx * 0.16, y: wy - wh / 2 - 0.12, z: zz, uv: 1.5, color: trimCol }, parent);
+      builder.box('concrete', 0.62, 0.095, ww + 0.75, { x: xx + sx * 0.27, y: wy + wh / 2 + 0.26, z: zz, uv: 1.5, color: 0xcfc6b7 }, parent);
     };
 
     // ground floor front windows (the side opposite the door)
-    addFrontWindow(side * 0.075 * bw, 1.92);
-    addFrontWindow(side * 0.335 * bw, 1.92);
+    addFrontWindow(side * 0.075 * bw, baseY + 1.55);
+    addFrontWindow(side * 0.335 * bw, baseY + 1.55);
 
     if (floors === 2) {
-      const upperY = 0.4 + 3.15 + 1.75;
+      const upperY = baseY + 3.5 + 1.55;
       addFrontWindow(-bw * 0.3, upperY, 1.2, 1.4);
       addFrontWindow(0, upperY, 1.2, 1.4);
       addFrontWindow(bw * 0.3, upperY, 1.2, 1.4);
     }
 
     for (let f = 0; f < floors; f++) {
-      const wy = 0.4 + f * 3.15 + 1.8;
+      const wy = baseY + f * 3.5 + 1.55;
       addSideWindow(1, wy);
       addSideWindow(-1, wy);
     }
 
-    // small balcony on some two-storey houses
-    if (floors === 2 && rr() < 0.45) {
+    // projecting balcony on some two-storey houses, with balusters and brackets
+    if (floors === 2 && rr() < 0.55) {
       const bx = side * bw * 0.3;
-      const bwid = bw * 0.27;
-      builder.box('concrete', bwid + 0.25, 0.16, 1.12, { x: bx, y: 0.4 + 3.15 + 1.2, z: zf + 0.56, uv: 1.6, color: trimCol }, parent);
-      const railY = 0.4 + 3.15 + 1.74;
-      builder.box('metal', bwid + 0.2, 0.06, 0.06, { x: bx, y: railY, z: zf + 1.1, color: 0x4b4e50 }, parent);
-      for (const px of [-bwid / 2, 0, bwid / 2]) {
-        builder.box('metal', 0.055, 0.95, 0.055, { x: bx + px, y: railY - 0.38, z: zf + 1.1, color: 0x4b4e50 }, parent);
+      const bwid = bw * 0.3;
+      const by = baseY + 3.5 + 1.02;
+      builder.box('concrete', bwid + 0.28, 0.17, 1.22, { x: bx, y: by, z: zf + 0.6, uv: 1.6, color: trimCol }, parent);
+      builder.box('paint', bwid + 0.32, 0.1, 0.08, { x: bx, y: by - 0.1, z: zf + 1.2, color: 0x8d8477 }, parent);
+      for (const sxx of [-1, 1]) {
+        builder.box('concrete', 0.16, 0.34, 0.8, { x: bx + sxx * (bwid / 2 - 0.2), y: by - 0.26, z: zf + 0.36, uv: 1.2, color: trimCol }, parent);
+      }
+      const railY = by + 0.96;
+      builder.box('metal', bwid + 0.24, 0.065, 0.07, { x: bx, y: railY, z: zf + 1.2, color: 0x3c4347 }, parent);
+      builder.box('metal', bwid + 0.24, 0.045, 0.05, { x: bx, y: by + 0.16, z: zf + 1.2, color: 0x3c4347 }, parent);
+      const balusters = Math.round(bwid / 0.17);
+      for (let i = 0; i <= balusters; i++) {
+        builder.box('metal', 0.034, 0.84, 0.034, { x: bx - bwid / 2 - 0.05 + (i * (bwid + 0.1)) / balusters, y: by + 0.56, z: zf + 1.2, color: 0x333a3e }, parent);
       }
       for (const sxx of [-1, 1]) {
-        builder.box('metal', 0.055, 0.95, 0.055, { x: bx + sxx * (bwid / 2 + 0.06), y: railY - 0.38, z: zf + 0.56, color: 0x4b4e50 }, parent);
-        builder.box('metal', 0.06, 0.06, 1.1, { x: bx + sxx * (bwid / 2 + 0.06), y: railY, z: zf + 0.56, color: 0x4b4e50 }, parent);
+        const rx = bx + sxx * (bwid / 2 + 0.1);
+        builder.box('metal', 0.07, 0.065, 1.26, { x: rx, y: railY, z: zf + 0.59, color: 0x3c4347 }, parent);
+        for (let i = 1; i < 6; i++) {
+          builder.box('metal', 0.034, 0.84, 0.034, { x: rx, y: by + 0.56, z: zf + 0.04 + (i * 1.08) / 6, color: 0x333a3e }, parent);
+        }
       }
     }
 
-    // stair penthouse on the roof
+    // stair penthouse on the roof, with door surround and roof slab overhang
     const px = bw * 0.24;
     const pz = zc - bd * 0.2;
     builder.box(wallKey, 2.5, 2.3, 2.8, { x: px, y: slabTop + 1.15, z: pz, uv: wallUv, color: wallCol }, parent);
-    builder.box('concrete', 2.78, 0.14, 3.08, { x: px, y: slabTop + 2.37, z: pz, uv: 1.8, color: trimCol }, parent);
-    builder.box('wood', 0.85, 1.9, 0.07, { x: px, y: slabTop + 1.05, z: pz + 1.44, uv: 1.2, color: doorCol }, parent);
+    builder.box('concrete', 2.82, 0.15, 3.12, { x: px, y: slabTop + 2.38, z: pz, uv: 1.8, color: 0xcfc5b5 }, parent);
+    builder.box('roof', 2.46, 0.09, 2.76, { x: px, y: slabTop + 2.5, z: pz, uv: 2.6, color: 0xb7afa2 }, parent);
+    builder.box('paint', 1.08, 2.12, 0.09, { x: px, y: slabTop + 1.13, z: pz + 1.435, color: frameCol }, parent);
+    builder.box('wood', 0.86, 1.92, 0.08, { x: px, y: slabTop + 1.07, z: pz + 1.48, uv: 1.2, color: doorCol }, parent);
+    builder.box('paint', 0.06, 0.72, 0.88, { x: px - 1.265, y: slabTop + 1.55, z: pz + 0.25, color: frameCol }, parent);
+    builder.box('glass', 0.065, 0.56, 0.72, { x: px - 1.29, y: slabTop + 1.55, z: pz + 0.25, color: glassCol }, parent);
 
-    // water tank(s)
-    const tankColors = [0xecebe5, 0x1e1e1e, 0xdedbd2];
-    const tankCount = rr() < 0.28 ? 2 : 1;
+    // water tanks on raised steel/concrete stands
+    const tankColors = [0xe9e7e0, 0x1f2022, 0xd9d6ce];
+    const tankCount = rr() < 0.42 ? 2 : 1;
     for (let t = 0; t < tankCount; t++) {
-      const tx = -bw * 0.24 + t * 1.55;
-      const tz = zc - bd * 0.05 - t * 0.5;
-      builder.box('concrete', 0.9, 0.28, 0.9, { x: tx, y: slabTop + 0.14, z: tz, uv: 1.5, color: trimCol }, parent);
-      builder.cyl('paint', 0.6, 0.6, 1.25, 10, { x: tx, y: slabTop + 0.28 + 0.625, z: tz, color: tankColors[Math.floor(rr() * tankColors.length)] }, parent);
-      builder.cyl('metal', 0.22, 0.24, 0.08, 8, { x: tx, y: slabTop + 0.28 + 1.29, z: tz, color: 0x555a5d }, parent);
+      const tx = -bw * 0.25 + t * 1.6;
+      const tz = zc - bd * 0.04 - t * 0.55;
+      for (const ox of [-0.32, 0.32]) for (const oz of [-0.32, 0.32]) {
+        builder.box('metal', 0.07, 0.42, 0.07, { x: tx + ox, y: slabTop + 0.21, z: tz + oz, color: 0x4e5254 }, parent);
+      }
+      builder.box('concrete', 0.96, 0.1, 0.96, { x: tx, y: slabTop + 0.47, z: tz, uv: 1.5, color: trimCol }, parent);
+      builder.cyl('paint', 0.58, 0.58, 1.22, 14, { x: tx, y: slabTop + 0.52 + 0.61, z: tz, color: tankColors[Math.floor(rr() * tankColors.length)] }, parent);
+      builder.cyl('metal', 0.22, 0.24, 0.08, 10, { x: tx, y: slabTop + 0.52 + 1.26, z: tz, color: 0x555a5d }, parent);
     }
 
-    // AC unit on the back-facing side wall of some two-storey homes
-    if (floors === 2 && rr() < 0.5) {
+    // satellite dish on many roofs
+    if (rr() < 0.62) {
+      const dx = -bw * 0.3 + rr() * 0.3;
+      const dz = zc + bd * 0.2;
+      builder.cyl('metal', 0.03, 0.035, 1.25, 6, { x: dx, y: slabTop + 0.625, z: dz, color: 0x777a7a }, parent);
+      builder.sphere('metal', 0.34, 10, 6, { x: dx, y: slabTop + 1.3, z: dz, rx: -0.9, rz: 0.35, thetaLength: 1.15, sz: 0.42, color: 0xd6d6d0 }, parent);
+      builder.box('metal', 0.05, 0.05, 0.35, { x: dx, y: slabTop + 1.33, z: dz + 0.17, rx: -0.7, color: 0x4a4d4e }, parent);
+    }
+
+    // AC condenser units on the side wall
+    if (floors === 2 && rr() < 0.6) {
       const acX = bw / 2 + 0.2;
       const acZ = zc - bd * 0.2;
-      builder.box('paint', 0.34, 0.55, 0.82, { x: acX, y: 4.3, z: acZ, color: 0xe9e6df }, parent);
-      builder.box('metal', 0.04, 0.42, 0.6, { x: acX + 0.18, y: 4.3, z: acZ, color: 0x3a3f42 }, parent);
+      builder.box('concrete', 0.05, 0.62, 0.92, { x: bw / 2 + 0.055, y: 4.6, z: acZ, uv: 1.2, color: 0x9b9489 }, parent);
+      builder.box('paint', 0.36, 0.58, 0.86, { x: acX, y: 4.6, z: acZ, color: 0xe3e0d8 }, parent);
+      builder.cyl('metal', 0.24, 0.24, 0.03, 14, { x: acX + 0.185, y: 4.6, z: acZ, rz: HALF_PI, color: 0x33383b }, parent);
+      builder.torus('metal', 0.25, 0.022, 5, 16, { x: acX + 0.205, y: 4.6, z: acZ, ry: HALF_PI, color: 0xb7b7b0 }, parent);
+      builder.box('metal', 0.05, 0.04, 0.84, { x: acX + 0.2, y: 4.6, z: acZ, color: 0xc5c5be }, parent);
     }
 
     // boundary garden trees / boundary on the street side is already modelled
@@ -426,7 +592,7 @@ export function buildWorld(scene, textures, materials) {
     const parent = plotMatrix(x, z, rot);
     const rr = mulberry32(seed ?? Math.floor(rng() * 1e9));
     const wallBound = BOUNDARY_PALETTE[Math.floor(rr() * BOUNDARY_PALETTE.length)];
-    addBoundaryBoxes(parent, w, d, 2.0, wallBound, { gateW: 3.2 });
+    addBoundaryBoxes(parent, w, d, 2.0, wallBound, { gateW: 3.2, key: rr() < 0.5 ? 'concrete' : 'plaster', capCol: 0xc4b9a7 });
     addGate(parent, d / 2, 3.2, 0x3b4a45, 1.9);
     addCollider(parent, 0, d / 2 - 0.2, 3.2, 0.32, 2.6, 'gate');
     const bw = w - 3.6;
@@ -470,7 +636,7 @@ export function buildWorld(scene, textures, materials) {
     const parent = plotMatrix(x, z, rot);
     const rr = mulberry32(seed ?? Math.floor(rng() * 1e9));
     const wallBound = BOUNDARY_PALETTE[Math.floor(rr() * BOUNDARY_PALETTE.length)];
-    addBoundaryBoxes(parent, w, d, 1.9, wallBound, { gateW: 3.2 });
+    addBoundaryBoxes(parent, w, d, 1.9, wallBound, { gateW: 3.2, key: rr() < 0.42 ? 'concrete' : rr() < 0.6 ? 'plasterWhite' : 'plaster', capCol: 0xc4b9a7 });
     addGate(parent, d / 2, 3.2, GATE_PALETTE[Math.floor(rr() * GATE_PALETTE.length)], 1.85);
     addCollider(parent, 0, d / 2 - 0.2, 3.2, 0.32, 2.5, 'gate');
 
@@ -517,7 +683,7 @@ export function buildWorld(scene, textures, materials) {
     const totalH = hBase + (upper ? 3.0 : 0);
     const trim = 0xc9c2b5;
     builder.box('concrete', w + 0.12, 0.22, d + 0.12, { x: 0, y: 0.11, z: 0, uv: 1.8, color: trim }, parent);
-    builder.box('plaster', w, totalH, d, { x: 0, y: 0.2 + totalH / 2, z: 0, uv: 2.5, color: wallCol }, parent);
+    builder.box('plaster', w, totalH, d, { x: 0, y: 0.2 + totalH / 2, z: 0, uv: 2.3, color: wallCol }, parent);
     const zf = d / 2;
     const topY = 0.2 + totalH;
     builder.box('roof', w + 0.3, 0.22, d + 0.3, { x: 0, y: topY + 0.11, z: 0, uv: 2.6, color: 0xc6c0b5 }, parent);
@@ -530,22 +696,23 @@ export function buildWorld(scene, textures, materials) {
     // roller shutter with slats
     const sw = w - 1.1;
     const sh = 2.62;
-    const shutterCol = [0x6b7780, 0x5c6a64, 0x777f86, 0x4c8a9c][Math.floor(rr() * 4)];
-    builder.box('metal', sw + 0.24, sh + 0.22, 0.12, { x: 0, y: 1.5, z: zf + 0.03, color: 0x2e3336 }, parent);
-    builder.box('metal', sw, sh, 0.08, { x: 0, y: 1.48, z: zf + 0.08, color: shutterCol }, parent);
-    for (let i = 0; i < 7; i++) {
-      builder.box('metal', sw, 0.045, 0.035, { x: 0, y: 0.33 + i * 0.36, z: zf + 0.13, color: 0x33393d }, parent);
+    const shutterCol = [0xb4bdc4, 0xaeb9bb, 0xbfc5c8, 0x98acb8][Math.floor(rr() * 4)];
+    builder.box('metal', sw + 0.26, sh + 0.24, 0.12, { x: 0, y: 1.5, z: zf + 0.03, color: 0x262b2e }, parent);
+    builder.box('shutter', sw, sh, 0.08, { x: 0, y: 1.48, z: zf + 0.085, uv: 1.35, color: shutterCol }, parent);
+    for (let i = 0; i < 6; i++) {
+      builder.box('metal', sw, 0.03, 0.028, { x: 0, y: 0.32 + i * 0.44, z: zf + 0.13, color: 0x30363a }, parent);
     }
-    builder.box('metal', 0.09, 0.22, 0.08, { x: 0, y: 0.55, z: zf + 0.17, color: 0xc2c2ba }, parent);
-    builder.box('concrete', w + 0.5, 0.16, 1.1, { x: 0, y: 0.08, z: zf + 0.55, uv: 1.6, color: trim }, parent);
+    builder.box('metal', 0.09, 0.24, 0.085, { x: 0, y: 0.55, z: zf + 0.17, color: 0xb9b9b1 }, parent);
+    builder.box('pavers', w + 0.5, 0.17, 1.15, { x: 0, y: 0.085, z: zf + 0.57, uv: 1.7, color: 0xcfc6b7 }, parent);
 
     // side display window on the ground floor for a little variety
     builder.box('paint', 0.07, 1.3, 1.5, { x: w / 2 + 0.035, y: 1.7, z: 0.2, color: 0xeeeae2 }, parent);
     builder.box('glass', 0.06, 1.12, 1.3, { x: w / 2 + 0.075, y: 1.7, z: 0.2, color: 0x1f3442 }, parent);
 
-    // sign board + plane
-    builder.box('paint', w - 0.16, 1.0, 0.13, { x: 0, y: 3.42, z: zf + 0.07, color: 0x1b2228 }, parent);
-    addSign(textures.signs[signKey], parent, 0, 3.42, zf + 0.15, w - 0.34, 0.84);
+    // tiled fascia with the sign board and a shallow moulding around it
+    builder.box('tiles', w + 0.08, 1.62, 0.1, { x: 0, y: 3.25, z: zf + 0.045, uv: 2.0, color: 0xd8d2c7 }, parent);
+    builder.box('paint', w - 0.16, 1.0, 0.13, { x: 0, y: 3.42, z: zf + 0.1, color: 0x1b2228 }, parent);
+    addSign(textures.signs[signKey], parent, 0, 3.42, zf + 0.18, w - 0.34, 0.84);
 
     // striped awning
     const stripes = 6;
@@ -646,7 +813,7 @@ export function buildWorld(scene, textures, materials) {
   // ---------------------------------------------------------------------------
   const addMosque = ({ x, z, w, d, rot = 0 }) => {
     const parent = plotMatrix(x, z, rot);
-    addBoundaryBoxes(parent, w, d, 1.7, 0xe8e2d5, { gateW: 3.8, capCol: 0xc9c1b2 });
+    addBoundaryBoxes(parent, w, d, 1.85, 0xf1eee6, { gateW: 3.8, capCol: 0xc9c1b2, key: 'plasterWhite' });
     // leave an open gateway: remove nothing, the gate is a metal grille that reads as an entrance
     addGate(parent, d / 2, 3.8, 0x1e5a45, 1.8);
     addCollider(parent, 0, d / 2 - 0.2, 3.8, 0.32, 2.4, 'gate');
@@ -660,19 +827,19 @@ export function buildWorld(scene, textures, materials) {
     const hallH = 5.5;
     const white = 0xf1eee5;
     builder.box('concrete', hallW + 0.3, 0.36, hallD + 0.3, { x: 0, y: 0.18, z: hallZ, uv: 2.0, color: 0xbdb6a8 }, parent);
-    builder.box('plaster', hallW, hallH, hallD, { x: 0, y: 0.36 + hallH / 2, z: hallZ, uv: 2.5, color: white }, parent);
+    builder.box('plasterWhite', hallW, hallH, hallD, { x: 0, y: 0.36 + hallH / 2, z: hallZ, uv: 2.4, color: white }, parent);
     const top = 0.36 + hallH;
     builder.box('roof', hallW + 0.4, 0.22, hallD + 0.4, { x: 0, y: top + 0.11, z: hallZ, uv: 2.8, color: 0xd9d3c7 }, parent);
     const pW = hallW + 0.4;
     const pD = hallD + 0.4;
-    builder.box('plaster', pW, 0.7, 0.2, { x: 0, y: top + 0.22 + 0.35, z: hallZ + pD / 2 - 0.1, uv: 2.2, color: white }, parent);
-    builder.box('plaster', pW, 0.7, 0.2, { x: 0, y: top + 0.22 + 0.35, z: hallZ - pD / 2 + 0.1, uv: 2.2, color: white }, parent);
-    builder.box('plaster', 0.2, 0.7, pD, { x: pW / 2 - 0.1, y: top + 0.22 + 0.35, z: hallZ, uv: 2.2, color: white }, parent);
-    builder.box('plaster', 0.2, 0.7, pD, { x: -pW / 2 + 0.1, y: top + 0.22 + 0.35, z: hallZ, uv: 2.2, color: white }, parent);
+    builder.box('plasterWhite', pW, 0.7, 0.2, { x: 0, y: top + 0.22 + 0.35, z: hallZ + pD / 2 - 0.1, uv: 2.2, color: white }, parent);
+    builder.box('plasterWhite', pW, 0.7, 0.2, { x: 0, y: top + 0.22 + 0.35, z: hallZ - pD / 2 + 0.1, uv: 2.2, color: white }, parent);
+    builder.box('plasterWhite', 0.2, 0.7, pD, { x: pW / 2 - 0.1, y: top + 0.22 + 0.35, z: hallZ, uv: 2.2, color: white }, parent);
+    builder.box('plasterWhite', 0.2, 0.7, pD, { x: -pW / 2 + 0.1, y: top + 0.22 + 0.35, z: hallZ, uv: 2.2, color: white }, parent);
     const slabTop = top + 0.22;
 
     // dome and drum
-    builder.cyl('plaster', 2.85, 2.85, 1.15, 18, { x: 0, y: slabTop + 0.575, z: hallZ - 0.3, uv: 2.2, color: 0xe9e3d5 }, parent);
+    builder.cyl('plasterWhite', 2.85, 2.85, 1.15, 18, { x: 0, y: slabTop + 0.575, z: hallZ - 0.3, uv: 2.2, color: 0xe9e3d5 }, parent);
     builder.sphere('paint', 3.05, 18, 10, { x: 0, y: slabTop + 1.15, z: hallZ - 0.3, sy: 1.12, thetaLength: HALF_PI, color: 0xece8dd }, parent);
     builder.cyl('metal', 0.06, 0.06, 1.7, 6, { x: 0, y: slabTop + 1.15 + 3.4 + 0.8, z: hallZ - 0.3, color: 0xcda64e }, parent);
     builder.torus('metal', 0.38, 0.06, 6, 14, { x: 0, y: slabTop + 1.15 + 3.42 + 1.65, z: hallZ - 0.3, rz: 0.5, arc: 4.3, color: 0xe0b755 }, parent);
@@ -886,16 +1053,14 @@ export function buildWorld(scene, textures, materials) {
     // South Colony Road
     for (const x of [-56, -8, 14]) addStreetLight(x, 118.1, 0, 1);
 
-    // Utility poles and overhead wires along the east side of E3 Street
-    const poleX = 33.25;
-    const poleZ = [];
-    for (let i = 0; i < 12; i++) poleZ.push(-150 + i * 27.2);
-    for (const z of poleZ) {
-      builder.cyl('wood', 0.1, 0.16, 8.4, 7, { x: poleX, y: 4.2, z, uv: 1.6, color: 0x8a7e6d });
-      builder.box('wood', 2.1, 0.11, 0.11, { x: poleX, y: 7.75, z, uv: 1.4, color: 0x7d7263 });
-      builder.box('wood', 1.4, 0.09, 0.09, { x: poleX, y: 7.2, z, uv: 1.4, color: 0x7d7263 });
-      for (const ox of [-0.85, 0, 0.85]) builder.cyl('paint', 0.055, 0.07, 0.16, 6, { x: poleX + ox, y: 7.88, z, color: 0xd8d5ca });
-    }
+    // Real utility poles (CC0 GLB) and overhead wires along E3 Street and Hub Dam Road
+    const poleX = 33.45;
+    const poleZ = POWER_POLE_Z;
+    for (const z of poleZ) worldModels.addPowerPole(poleX, z, 0, 1);
+    const hubPoleX = 100.85;
+    const hubPoleZ = [];
+    for (let z = -228; z <= 228; z += 45.6) hubPoleZ.push(z);
+    for (const z of hubPoleZ) worldModels.addPowerPole(hubPoleX, z, 0, 1);
     const wire = (x1, y1, z1, x2, y2, z2, sag) => {
       const q1 = [x1 + (x2 - x1) * 0.33, y1 + (y2 - y1) * 0.33 - sag, z1 + (z2 - z1) * 0.33];
       const q2 = [x1 + (x2 - x1) * 0.67, y1 + (y2 - y1) * 0.67 - sag, z1 + (z2 - z1) * 0.67];
@@ -903,9 +1068,14 @@ export function buildWorld(scene, textures, materials) {
     };
     for (let i = 0; i < poleZ.length - 1; i++) {
       for (const ox of [-0.85, 0, 0.85]) {
-        wire(poleX + ox, 7.9, poleZ[i], poleX + ox, 7.9, poleZ[i + 1], 0.38 + Math.abs(ox) * 0.12);
+        wire(poleX + ox, 8.05, poleZ[i], poleX + ox, 8.05, poleZ[i + 1], 0.38 + Math.abs(ox) * 0.12);
       }
-      wire(poleX - 0.6, 7.25, poleZ[i], poleX - 0.6, 7.25, poleZ[i + 1], 0.3);
+      wire(poleX - 0.6, 7.35, poleZ[i], poleX - 0.6, 7.35, poleZ[i + 1], 0.3);
+    }
+    for (let i = 0; i < hubPoleZ.length - 1; i++) {
+      for (const ox of [-0.85, 0, 0.85]) {
+        wire(hubPoleX + ox, 8.05, hubPoleZ[i], hubPoleX + ox, 8.05, hubPoleZ[i + 1], 0.45 + Math.abs(ox) * 0.14);
+      }
     }
     const wireGeo = new THREE.BufferGeometry();
     wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wirePoints, 3));
@@ -918,6 +1088,45 @@ export function buildWorld(scene, textures, materials) {
     for (const ox of [-1.35, 1.35]) builder.cyl('metal', 0.05, 0.06, 3.45, 6, { x: 83.15 + ox, y: 1.725, z: -52, color: 0x7f878c });
     builder.box('paint', 3.5, 0.86, 0.08, { x: 83.15, y: 3.1, z: -52.02, color: 0x0e4d30 });
     addSign(textures.signs.hubRoad, signParent, 0, 3.1, 0.05, 3.34, 0.72, 0);
+
+    // --- small street props that add life to the bazaar and shop fronts ---
+    // public bench
+    const addBench = (x, z, rot) => {
+      const p = plotMatrix(x, z, rot);
+      for (const s of [-1, 1]) {
+        builder.box('metal', 0.06, 0.46, 0.5, { x: s * 0.72, y: 0.23, z: 0.1, color: 0x34393c }, p);
+        builder.box('metal', 0.06, 0.52, 0.06, { x: s * 0.72, y: 0.72, z: -0.14, rx: -0.14, color: 0x34393c }, p);
+        builder.box('metal', 0.06, 0.06, 0.52, { x: s * 0.78, y: 0.68, z: 0.08, color: 0x34393c }, p);
+      }
+      for (let i = 0; i < 3; i++) {
+        builder.box('wood', 1.75, 0.055, 0.14, { x: 0, y: 0.48, z: -0.1 + i * 0.17, uv: 1.2, color: 0x8a6444 }, p);
+        builder.box('wood', 1.75, 0.14, 0.05, { x: 0, y: 0.72 + i * 0.17, z: -0.2, rx: -0.14, uv: 1.2, color: 0x8a6444 }, p);
+      }
+      addWorldCollider(x, z, 1.9, 0.65, 0.95, 'prop');
+    };
+    addBench(23.2, -61.2, 0);
+    addBench(26.6, 61.5, HALF_PI);
+    addBench(-65.0, 6.2, HALF_PI);
+    // trash bins
+    for (const [bx, bz] of [[23.0, -74.2], [19.6, -57.0], [80.8, -150.0], [94.2, 40.0], [-58.2, 76.0]]) {
+      builder.cyl('metal', 0.28, 0.24, 0.82, 12, { x: bx, y: 0.41, z: bz, color: 0x3f5748 });
+      builder.cyl('metal', 0.31, 0.31, 0.06, 12, { x: bx, y: 0.85, z: bz, color: 0x2e3a33 });
+      builder.torus('metal', 0.26, 0.028, 5, 14, { x: bx, y: 0.62, z: bz, rx: HALF_PI, color: 0x2e3a33 });
+    }
+    // tyre stack and crates outside the shops
+    for (let i = 0; i < 4; i++) {
+      builder.torus('rubber', 0.3, 0.115, 8, 18, { x: 21.5, y: 0.115 + i * 0.225, z: -69.3, rx: HALF_PI, rz: i * 0.35, color: 0x17181a });
+    }
+    for (const [cx, cz, cy, ry] of [[22.7, -73.2, 0.36, 0.08], [23.5, -73.0, 0.36, -0.12], [23.1, -73.1, 0.99, 0.25], [80.4, -137.2, 0.32, 0.06]]) {
+      builder.box('wood', 1.0, 0.64, 0.72, { x: cx, y: cy, z: cz, ry, uv: 1.1, color: 0x9a7650 });
+      builder.box('wood', 1.04, 0.05, 0.76, { x: cx, y: cy + 0.33, z: cz, ry, uv: 1.1, color: 0x6f5338 });
+    }
+    // terracotta pots by the shop steps
+    for (const [px, pz] of [[24.0, -83.1], [24.0, -51.4], [78.9, -151.6], [78.9, -128.0], [-62.6, -28.2]]) {
+      builder.cyl('paint', 0.27, 0.19, 0.5, 12, { x: px, y: 0.25, z: pz, color: 0xa85e3c });
+      builder.cyl('paint', 0.3, 0.3, 0.07, 12, { x: px, y: 0.5, z: pz, color: 0x8f4b2d });
+      builder.sphere('hills', 0.34, 8, 6, { x: px, y: 0.78, z: pz, sy: 0.8, color: 0x3f6a2e });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1058,15 +1267,7 @@ export function buildWorld(scene, textures, materials) {
   addField({ x: 112, z: -65, w: 14, d: 22, color: 0x9fa071, tint: '#9fa071', seed: 804 });
   addField({ x: 100, z: 204, w: 22, d: 44, color: 0xc2ae82, tint: '#c0ad82', seed: 805, trees: true });
 
-  // --- Parked vehicles ---
-  addCar({ x: 87.4, z: 62, rot: 0, color: 0xeeeeea });
-  addCar({ x: 96.6, z: -8, rot: PI, color: 0xb9bcc0 });
-  addCar({ x: 96.6, z: 132, rot: PI, color: 0x8b2d26 });
-  addRickshaw({ x: 26.2, z: -67, rot: PI });
-  addRickshaw({ x: 96.3, z: 90, rot: PI });
-  addCar({ x: 29.9, z: -35, rot: 0, color: 0x2c4d78 });
-  addCar({ x: 60, z: -116.0, rot: HALF_PI, color: 0xf0efe9, type: 'van' });
-  addCar({ x: 87.3, z: -212, rot: HALF_PI, color: 0xe6e3dc, type: 'van' });
+  // Parked vehicles are real GLB models and are placed once their files have loaded (see below).
 
   // --- Trees along the main road and scattered around the edges ---
   const roadTreeZ = [-236, -204, -172, -64, -28, 22, 48, 118, 162, 214];
@@ -1074,23 +1275,45 @@ export function buildWorld(scene, textures, materials) {
   for (const [tx, tz, s] of [[-129, -164, 1.3], [-131, 56, 1.2], [-127, 120, 1.3], [-108, -236, 1.1], [-2, -233, 1.2], [108, 55, 1.15], [104, -92, 0.95], [149, 62, 1.3], [150, -4, 1.2], [34, -185, 1.1], [86, 208, 1.1]]) {
     addTree(tx, tz, { s });
   }
-  // a couple of shade trees near the bazaar and mosque
+  // shade trees near the bazaar, mosque and the residential streets
   addTree(24.6, -52.6, { s: 0.95 });
   addTree(-73.9, 9.0, { s: 0.9 });
   addTree(-72.8, 18.0, { s: 0.8 });
+  for (const [tx, tz, s, small] of [
+    [-64.9, -48.5, 0.86, false], [-64.8, -66.0, 0.78, false], [-55.2, -58.0, 0.8, false],
+    [-64.9, -92.0, 0.9, false], [-55.2, -138.0, 0.82, false], [-64.9, 89.0, 0.84, false],
+    [32.7, -28.0, 0.8, true], [32.6, -102.0, 0.86, false], [23.9, -10.0, 0.8, true],
+    [79.0, -70.0, 0.85, true], [78.8, 12.0, 0.9, false], [24.2, 28.0, 0.84, false],
+  ]) addTree(tx, tz, { s, small });
 
-  // --- Street lights, poles, wires, street sign ---
+  // --- Wait for the vehicle / utility-pole models, then place the parked vehicles ---
+  await modelsReady;
+  for (const v of VEHICLES) {
+    const placed = worldModels.addVehicle(v);
+    if (!placed) continue;
+    const c = Math.abs(Math.cos(v.rot));
+    const s = Math.abs(Math.sin(v.rot));
+    const cw = c * placed.width + s * placed.depth;
+    const cd = s * placed.width + c * placed.depth;
+    addWorldCollider(v.x, v.z, cw + 0.25, cd + 0.25, Math.max(1.35, placed.height), 'vehicle');
+    mapData.vehicles.push({ type: v.type, x: v.x, z: v.z });
+  }
+
+  // --- Street lights, poles, wires, street sign, props ---
   buildStreetFurniture();
 
   // ---------------------------------------------------------------------------
-  // Ground, hills and instanced trees
+  // Ground, hills and trees
   // ---------------------------------------------------------------------------
-  const groundTex = textures.dirt.clone();
-  groundTex.needsUpdate = true;
-  groundTex.repeat.set(115, 115);
+  const groundMap = textures.dirt.map.clone();
+  groundMap.repeat.set(150, 150);
+  groundMap.needsUpdate = true;
+  const groundNormal = textures.dirt.normalMap.clone();
+  groundNormal.repeat.set(150, 150);
+  groundNormal.needsUpdate = true;
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1500, 1500, 1, 1),
-    new THREE.MeshStandardMaterial({ map: groundTex, color: 0xc9b593, roughness: 1, metalness: 0 })
+    new THREE.MeshStandardMaterial({ map: groundMap, normalMap: groundNormal, normalScale: new THREE.Vector2(0.8, 0.8), color: 0xc8b596, roughness: 1, metalness: 0, envMapIntensity: 0.25 })
   );
   ground.rotation.x = -HALF_PI;
   ground.position.y = -0.02;
@@ -1111,8 +1334,8 @@ export function buildWorld(scene, textures, materials) {
     });
   }
 
-  // Instanced trees: one trunk + two foliage blobs per tree
-  function buildTrees() {
+  // Legacy low-poly tree code is kept only as a reference; real trees come from Trees.js.
+  function buildLegacyTrees() {
     const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 6);
     trunkGeo.translate(0, 0.5, 0);
     const leafGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -1170,7 +1393,7 @@ export function buildWorld(scene, textures, materials) {
     scene.add(trunks);
     scene.add(leaves);
   }
-  buildTrees();
+  const treeInfo = buildTrees(scene, trees, timeUniform);
 
   // Home pin above the gate
   const homeSprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -1226,5 +1449,5 @@ export function buildWorld(scene, textures, materials) {
     homeSprite.position.y = 3.05 + Math.sin(time * 2.2) * 0.08;
   }
 
-  return { colliders, mapData, getLocationName, update, meshes, homeSprite };
+  return { colliders, mapData, getLocationName, update, meshes, homeSprite, treeInfo };
 }

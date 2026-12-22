@@ -27,230 +27,6 @@ function toTexture(canvas) {
   return t;
 }
 
-function speckle(ctx, w, h, rng, count, colors, minR, maxR, minA, maxA) {
-  for (let i = 0; i < count; i++) {
-    const color = colors[Math.floor(rng() * colors.length)];
-    const x = rng() * w;
-    const y = rng() * h;
-    const r = minR + rng() * (maxR - minR);
-    ctx.globalAlpha = minA + rng() * (maxA - minA);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * (0.55 + rng() * 0.9), rng() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-function blotches(ctx, w, h, rng, count, colors, minR, maxR, minA, maxA) {
-  for (let i = 0; i < count; i++) {
-    const color = colors[Math.floor(rng() * colors.length)];
-    const x = rng() * w;
-    const y = rng() * h;
-    const r = minR + rng() * (maxR - minR);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const alpha = minA + rng() * (maxA - minA);
-    g.addColorStop(0, color);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = g;
-    // draw wrapped copies so the tile stays seamless
-    for (const ox of [-w, 0, w]) {
-      for (const oy of [-h, 0, h]) {
-        ctx.save();
-        ctx.translate(ox, oy);
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-  }
-  ctx.globalAlpha = 1;
-}
-
-function scratches(ctx, w, h, rng, count, color, alpha, maxLen) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  for (let i = 0; i < count; i++) {
-    let x = rng() * w;
-    let y = rng() * h;
-    ctx.globalAlpha = alpha * (0.4 + rng() * 0.6);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    const segs = 2 + Math.floor(rng() * 3);
-    for (let s = 0; s < segs; s++) {
-      x += (rng() - 0.5) * maxLen;
-      y += (rng() - 0.5) * maxLen;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-}
-
-function textureAsphalt() {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(11);
-  ctx.fillStyle = '#44464a';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 26, ['#3b3d41', '#505257', '#35373a', '#585a5d'], 40, 130, 0.12, 0.28);
-  speckle(ctx, size, size, rng, 9000, ['#6d7074', '#2e3033', '#8b8d8f', '#55575a', '#9b968c'], 0.5, 1.7, 0.15, 0.5);
-  scratches(ctx, size, size, rng, 16, '#26282a', 0.35, 70);
-  // faded tar repair patches
-  ctx.globalAlpha = 0.16;
-  ctx.fillStyle = '#25272a';
-  ctx.beginPath();
-  ctx.ellipse(360, 150, 70, 26, 0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  return toTexture(c);
-}
-
-function texturePlaster() {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(23);
-  ctx.fillStyle = '#e8e2d6';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 30, ['#d8d0c1', '#f2ede3', '#cfc6b5', '#ded7ca'], 30, 120, 0.15, 0.32);
-  speckle(ctx, size, size, rng, 5500, ['#fbf8f1', '#c9c0b0', '#b8ae9d'], 0.4, 1.5, 0.12, 0.4);
-  // rain streaks
-  for (let i = 0; i < 26; i++) {
-    const x = rng() * size;
-    const wd = 2 + rng() * 8;
-    const g = ctx.createLinearGradient(0, 0, 0, size);
-    g.addColorStop(0, 'rgba(95,85,68,0.32)');
-    g.addColorStop(0.45, 'rgba(110,98,80,0.10)');
-    g.addColorStop(1, 'rgba(110,98,80,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x, 0, wd, size * (0.35 + rng() * 0.65));
-  }
-  scratches(ctx, size, size, rng, 18, '#8d8372', 0.3, 46);
-  return toTexture(c);
-}
-
-function textureBrick() {
-  const size = 256;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(37);
-  ctx.fillStyle = '#cfc4b2';
-  ctx.fillRect(0, 0, size, size);
-  const bw = 64;
-  const bh = 32;
-  const colors = ['#a85e45', '#b56c4f', '#96523d', '#bd785b', '#8e4c38', '#ad664b'];
-  for (let row = 0; row < size / bh; row++) {
-    const offset = row % 2 === 0 ? 0 : -bw / 2;
-    for (let col = -1; col < size / bw + 1; col++) {
-      const x = col * bw + offset;
-      const y = row * bh;
-      ctx.fillStyle = colors[Math.floor(rng() * colors.length)];
-      ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
-      ctx.globalAlpha = 0.18;
-      ctx.fillStyle = rng() > 0.5 ? '#f0c9a4' : '#4b271c';
-      ctx.fillRect(x + 2, y + 2, bw - 4, 5 + rng() * 8);
-      ctx.globalAlpha = 1;
-    }
-  }
-  speckle(ctx, size, size, rng, 2400, ['#d9b79b', '#6b3a2b', '#e7d4c0'], 0.4, 1.2, 0.12, 0.35);
-  return toTexture(c);
-}
-
-function textureConcrete() {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(41);
-  ctx.fillStyle = '#b3ab9c';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 34, ['#c4bcad', '#9c9486', '#a8a092', '#cec7b9'], 30, 120, 0.15, 0.34);
-  speckle(ctx, size, size, rng, 6500, ['#d4cdc0', '#8a8377', '#726b60', '#e0d9cc'], 0.4, 1.6, 0.12, 0.4);
-  // expansion joints
-  ctx.strokeStyle = 'rgba(84,78,68,0.5)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, 0.5); ctx.lineTo(size, 0.5);
-  ctx.moveTo(0, 255.5); ctx.lineTo(size, 255.5);
-  ctx.moveTo(0.5, 0); ctx.lineTo(0.5, size);
-  ctx.moveTo(255.5, 0); ctx.lineTo(255.5, size);
-  ctx.stroke();
-  scratches(ctx, size, size, rng, 14, '#6f685d', 0.35, 80);
-  return toTexture(c);
-}
-
-function textureRoof() {
-  const size = 256;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(53);
-  ctx.fillStyle = '#a69f93';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 24, ['#8e877c', '#b8b1a4', '#7e786e', '#c2bbae'], 20, 80, 0.18, 0.38);
-  speckle(ctx, size, size, rng, 2600, ['#c9c2b5', '#7a746a', '#5e594f'], 0.4, 1.5, 0.15, 0.4);
-  for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = `rgba(70,64,56,${0.08 + rng() * 0.1})`;
-    ctx.fillRect(rng() * size, 0, 3 + rng() * 8, size * (0.4 + rng() * 0.6));
-  }
-  return toTexture(c);
-}
-
-function textureDirt() {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(67);
-  ctx.fillStyle = '#b18d63';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 34, ['#c4a279', '#9d7b54', '#bf9c6e', '#8f714d', '#cdaa7e'], 30, 130, 0.18, 0.4);
-  speckle(ctx, size, size, rng, 9000, ['#d9bb92', '#8d6d49', '#6f5539', '#e2c8a2', '#a58762'], 0.5, 2.2, 0.12, 0.42);
-  // small stones
-  speckle(ctx, size, size, rng, 130, ['#8a8478', '#c8c0b0', '#6b655b'], 1.5, 4.0, 0.45, 0.8);
-  return toTexture(c);
-}
-
-function textureField() {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(79);
-  ctx.fillStyle = '#9d9667';
-  ctx.fillRect(0, 0, size, size);
-  blotches(ctx, size, size, rng, 28, ['#898553', '#b2a877', '#7d7e4d', '#c0b488', '#8e8358'], 30, 110, 0.18, 0.38);
-  // faint planting rows
-  for (let y = 16; y < size; y += 48) {
-    ctx.fillStyle = 'rgba(67,64,38,0.16)';
-    ctx.fillRect(0, y, size, 10);
-    ctx.fillStyle = 'rgba(214,204,150,0.10)';
-    ctx.fillRect(0, y + 18, size, 6);
-  }
-  speckle(ctx, size, size, rng, 5200, ['#b8ae7a', '#6f7040', '#d0c294', '#585a33'], 0.5, 2.0, 0.12, 0.36);
-  return toTexture(c);
-}
-
-function textureWood() {
-  const size = 256;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d');
-  const rng = mulberry32(83);
-  ctx.fillStyle = '#7d5a3a';
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * size;
-    ctx.strokeStyle = rng() > 0.5 ? 'rgba(50,32,18,0.25)' : 'rgba(190,150,100,0.2)';
-    ctx.lineWidth = 0.6 + rng() * 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.bezierCurveTo(x + (rng() - 0.5) * 14, 80, x + (rng() - 0.5) * 14, 170, x + (rng() - 0.5) * 8, size);
-    ctx.stroke();
-  }
-  blotches(ctx, size, size, rng, 8, ['#4d3320', '#a37a50'], 8, 26, 0.2, 0.4);
-  return toTexture(c);
-}
-
 function fitText(ctx, text, maxWidth, startSize, weight = 900) {
   let size = startSize;
   while (size > 14) {
@@ -271,7 +47,6 @@ export function makeSignTexture({ title, sub, bg = '#0d5c3a', fg = '#ffffff', ac
   g.addColorStop(1, '#000000');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
-  // bring the background back up after the darkening gradient
   ctx.globalAlpha = 0.72;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
@@ -302,7 +77,6 @@ export function makeSignTexture({ title, sub, bg = '#0d5c3a', fg = '#ffffff', ac
     ctx.fillText(sub, w / 2, 99);
   }
 
-  // slight wear
   const rng = mulberry32(title.length * 131 + 7);
   ctx.globalAlpha = 0.08;
   ctx.fillStyle = '#000';
@@ -355,7 +129,6 @@ function makeHomeSprite() {
   const size = 256;
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
-  // pin
   const g = ctx.createLinearGradient(0, 20, 0, 210);
   g.addColorStop(0, '#54a0ff');
   g.addColorStop(1, '#1450c4');
@@ -368,7 +141,6 @@ function makeHomeSprite() {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  // house icon
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.moveTo(128, 58);
@@ -382,7 +154,6 @@ function makeHomeSprite() {
   ctx.fill();
   ctx.fillStyle = '#1a58c9';
   ctx.fillRect(118, 110, 20, 28);
-  // label
   ctx.font = '900 34px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -396,9 +167,53 @@ function makeHomeSprite() {
   return t;
 }
 
-export function createTextures() {
+const PBR_SETS = {
+  asphalt: 'asphalt',
+  plaster: 'plaster_beige',
+  plasterWhite: 'plaster_white',
+  brick: 'brick',
+  pavers: 'pavers',
+  concrete: 'concrete_wall',
+  roof: 'roof',
+  dirt: 'dirt',
+  field: 'field',
+  wood: 'wood',
+  shutter: 'shutter',
+  corrugated: 'corrugated',
+  tiles: 'tiles',
+};
+
+async function loadPbr(loader, file, anisotropy) {
+  const base = `${import.meta.env.BASE_URL}textures/${file}`;
+  const [map, normalMap, arm] = await Promise.all([
+    loader.loadAsync(`${base}_color.jpg`),
+    loader.loadAsync(`${base}_normal.jpg`),
+    loader.loadAsync(`${base}_arm.jpg`),
+  ]);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, normalMap, arm]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = anisotropy;
+    t.needsUpdate = true;
+  }
+  return { map, normalMap, arm };
+}
+
+/**
+ * Loads the real PBR surface scans from /textures (Poly Haven, CC0) and builds
+ * the painted sign textures on the device.
+ */
+export async function createTextures(maxAnisotropy = 4) {
+  const loader = new THREE.TextureLoader();
+  const anisotropy = Math.min(4, maxAnisotropy || 1);
+  const entries = await Promise.all(
+    Object.entries(PBR_SETS).map(async ([key, file]) => [key, await loadPbr(loader, file, anisotropy)])
+  );
+  const pbr = Object.fromEntries(entries);
+
   const signs = {
-    store: makeSignTexture({ title: 'AL-MADINA GENERAL STORE', sub: 'GROCERY  •  DAILY NEEDS', bg: '#0c6b3d', fg: '#ffffff', accent: '#f4c430' }),
+    store: makeSignTexture({ title: 'AL-MADINA GENERAL STORE', sub: 'GROCERY  •  DAILY NEEDS', bg: '#0b6350', fg: '#ffffff', accent: '#f4c430' }),
     tandoor: makeSignTexture({ title: 'SHAHEEN TANDOOR & CHAI', sub: 'FRESH NAAN  •  TEA  •  PARATHA', bg: '#8d1f1b', fg: '#fff7e3', accent: '#ffcf4d' }),
     pharmacy: makeSignTexture({ title: 'CITY PHARMACY', sub: 'MEDICINES  •  FIRST AID', bg: '#0d5c63', fg: '#ffffff', accent: '#b9ecec' }),
     mobiles: makeSignTexture({ title: 'MOBILES & EASYLOAD', sub: 'SIM  •  CARDS  •  REPAIR', bg: '#e8b10b', fg: '#171717', accent: '#171717' }),
@@ -414,15 +229,5 @@ export function createTextures() {
     plot: makePlotSignTexture(),
     home: makeHomeSprite(),
   };
-  return {
-    asphalt: textureAsphalt(),
-    plaster: texturePlaster(),
-    brick: textureBrick(),
-    concrete: textureConcrete(),
-    roof: textureRoof(),
-    dirt: textureDirt(),
-    field: textureField(),
-    wood: textureWood(),
-    signs,
-  };
+  return { ...pbr, signs };
 }

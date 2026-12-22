@@ -73,22 +73,27 @@ async function init() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = isHandset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.09;
+  renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xdfcaa7, 170, 740);
+  scene.fog = new THREE.Fog(0xc8d3dc, 150, 800);
+  scene.environmentIntensity = 0.5;
 
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 1600);
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1800);
 
-  // Warm afternoon sky dome
-  const skyGeo = new THREE.SphereGeometry(1000, 24, 12);
+  // Bright afternoon sky with drifting procedural clouds and a warm sun halo.
+  const timeUniform = { value: 0 };
+  const sunDirection = new THREE.Vector3(-42, 64, 36).normalize();
+  const skyGeo = new THREE.SphereGeometry(1000, 32, 18);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: {
-      topColor: { value: new THREE.Color(0x4385cc) },
-      horizonColor: { value: new THREE.Color(0xe4d2b6) },
-      offset: { value: 70.0 },
-      exponent: { value: 0.56 },
+      topColor: { value: new THREE.Color(0x2362b8) },
+      horizonColor: { value: new THREE.Color(0xb7cee2) },
+      groundColor: { value: new THREE.Color(0xb7a78f) },
+      sunColor: { value: new THREE.Color(0xfff2cf) },
+      sunDirection: { value: sunDirection },
+      uTime: timeUniform,
     },
     vertexShader: `
       varying vec3 vWorldPosition;
@@ -101,13 +106,42 @@ async function init() {
     fragmentShader: `
       uniform vec3 topColor;
       uniform vec3 horizonColor;
-      uniform float offset;
-      uniform float exponent;
+      uniform vec3 groundColor;
+      uniform vec3 sunColor;
+      uniform vec3 sunDirection;
+      uniform float uTime;
       varying vec3 vWorldPosition;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+        return v;
+      }
       void main() {
-        float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y;
-        vec3 col = mix(horizonColor, topColor, pow(max(h, 0.0), exponent));
+        vec3 dir = normalize(vWorldPosition - cameraPosition);
+        float h = max(dir.y, 0.0);
+        vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
+        col = mix(col, groundColor, smoothstep(0.0, -0.08, dir.y));
+        float sd = max(dot(dir, normalize(sunDirection)), 0.0);
+        col += sunColor * (pow(sd, 900.0) * 2.4 + pow(sd, 24.0) * 0.16);
+        vec2 uv = dir.xz / (h + 0.16) * 0.72 + vec2(uTime * 0.004, uTime * 0.0015);
+        float f = fbm(uv * 1.3);
+        float detail = fbm(uv * 3.4 + 11.0);
+        float cloud = smoothstep(0.53, 0.76, f + detail * 0.2);
+        cloud *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.7, 0.98, h) * 0.4);
+        vec3 cloudCol = mix(vec3(0.66, 0.72, 0.80), vec3(1.08, 1.05, 1.0), smoothstep(0.2, 0.9, f));
+        col = mix(col, cloudCol, cloud * 0.88);
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
     side: THREE.BackSide,
@@ -120,34 +154,61 @@ async function init() {
   sky.name = 'sky';
   scene.add(sky);
 
-  // Lights: warm low sun + cool sky fill
-  const hemi = new THREE.HemisphereLight(0xc4dcff, 0x967554, 1.42);
+  // Bake the sky and ground into an environment map so glass, paint and metal reflect the real sky.
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(skyGeo, skyMat.clone()));
+    const envGround = new THREE.Mesh(
+      new THREE.CircleGeometry(900, 24),
+      new THREE.MeshBasicMaterial({ color: 0x8b7b66 })
+    );
+    envGround.rotation.x = -Math.PI / 2;
+    envGround.position.y = -6;
+    envScene.add(envGround);
+    const envRT = pmrem.fromScene(envScene, 0.035, 1, 1500);
+    scene.environment = envRT.texture;
+    pmrem.dispose();
+    envGround.geometry.dispose();
+    envGround.material.dispose();
+  } catch (err) {
+    console.warn('[env] reflection map failed', err);
+  }
+
+  // Natural lighting: warm sun with a tight shadow frustum and a cool sky fill.
+  const hemi = new THREE.HemisphereLight(0xcfe1ff, 0xa48d70, 0.55);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff0d6, 3.2);
+  const sun = new THREE.DirectionalLight(0xfff0d8, 3.25);
   sun.castShadow = true;
   const shadowSize = isHandset ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.camera.left = -56;
-  sun.shadow.camera.right = 56;
-  sun.shadow.camera.top = 56;
-  sun.shadow.camera.bottom = -56;
-  sun.shadow.camera.near = 20;
-  sun.shadow.camera.far = 230;
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.radius = isHandset ? 1.4 : 2.2;
+  sun.shadow.camera.left = -48;
+  sun.shadow.camera.right = 48;
+  sun.shadow.camera.top = 48;
+  sun.shadow.camera.bottom = -48;
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 190;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = isHandset ? 1.5 : 2.4;
   scene.add(sun);
   scene.add(sun.target);
-  const sunOffset = new THREE.Vector3(-54, 88, 44);
+  const sunOffset = new THREE.Vector3(-42, 64, 36);
 
-  loadingText.textContent = 'Laying roads and building the colony...';
+  loadingText.textContent = 'Loading street textures and 3D models...';
   await nextFrame();
 
-  const textures = createTextures();
+  const textures = await createTextures(renderer.capabilities.getMaxAnisotropy());
   const materials = createMaterials(textures);
-  const world = buildWorld(scene, textures, materials);
-  const player = createPlayer(scene);
+  timeUniform.value = 0;
+
+  loadingText.textContent = 'Building houses, roads and planting trees...';
+  await nextFrame();
+  const [world, player] = await Promise.all([
+    buildWorld(scene, textures, materials, timeUniform),
+    createPlayer(scene),
+  ]);
   const minimap = new Minimap(minimapCanvas, world.mapData);
 
   loadingText.textContent = 'Opening the streets...';
@@ -157,18 +218,20 @@ async function init() {
   // State + input
   // ---------------------------------------------------------------------------
   const state = {
-    pos: new THREE.Vector3(-61.6, 0, -35.0),
+    pos: new THREE.Vector3(29.7, 0, -44.5),
     y: 0,
     vy: 0,
     grounded: true,
     facing: Math.PI,
     speed: 0,
     running: false,
-    yaw: 0,
-    pitch: 0.29,
-    camDist: 6.7,
+    yaw: 0.3,
+    pitch: 0.2,
+    camDist: 4.6,
+    baseFov: 50,
   };
-  const camTarget = new THREE.Vector3(state.pos.x, 1.5, state.pos.z);
+  const camTarget = new THREE.Vector3(state.pos.x, 1.48, state.pos.z);
+  const CAM_BASE = 4.6;
 
   const keys = new Set();
   const input = { jx: 0, jy: 0, runTouch: false };
@@ -302,7 +365,7 @@ async function init() {
     lastLookX = e.clientX;
     lastLookY = e.clientY;
     state.yaw -= dx * 0.0045;
-    state.pitch = clamp(state.pitch + dy * 0.0032, 0.08, 0.62);
+    state.pitch = clamp(state.pitch + dy * 0.0032, 0.04, 0.56);
   });
   const endLook = (e) => {
     if (e.pointerId === lookId) lookId = null;
@@ -436,48 +499,61 @@ async function init() {
   }
 
   function updateCamera(dt, snap = false) {
+    // GTA-style over-the-shoulder follow camera: close, low and slightly to the right.
     const tx = state.pos.x;
-    const ty = state.y + 1.5;
+    const ty = state.y + 1.48;
     const tz = state.pos.z;
-    camTarget.x = snap ? tx : damp(camTarget.x, tx, 18, dt);
-    camTarget.y = snap ? ty : damp(camTarget.y, ty, 14, dt);
-    camTarget.z = snap ? tz : damp(camTarget.z, tz, 18, dt);
+    camTarget.x = snap ? tx : damp(camTarget.x, tx, 20, dt);
+    camTarget.y = snap ? ty : damp(camTarget.y, ty, 13, dt);
+    camTarget.z = snap ? tz : damp(camTarget.z, tz, 20, dt);
 
     const cp = Math.cos(state.pitch);
     const sp = Math.sin(state.pitch);
     const ox = Math.sin(state.yaw) * cp;
     const oy = sp;
     const oz = Math.cos(state.yaw) * cp;
-    const desired = 6.7;
+    const shoulder = 0.38;
+    const rx = Math.cos(state.yaw);
+    const rz = -Math.sin(state.yaw);
+    const aimX = camTarget.x + rx * shoulder;
+    const aimY = camTarget.y + 0.08;
+    const aimZ = camTarget.z + rz * shoulder;
+    const desired = CAM_BASE + (state.running ? 0.45 : 0) + clamp(state.speed * 0.02, 0, 0.15);
 
-    // pull the camera in when a building or wall would block the view
+    // pull the camera in when a building, wall or parked vehicle would block the view
     let allowed = desired;
-    for (let i = 2; i <= 28; i++) {
-      const d = (desired * i) / 28;
-      const px = camTarget.x + ox * d;
-      const py = camTarget.y + oy * d;
-      const pz = camTarget.z + oz * d;
+    for (let i = 2; i <= 30; i++) {
+      const d = (desired * i) / 30;
+      const px = aimX + ox * d;
+      const py = aimY + oy * d;
+      const pz = aimZ + oz * d;
       let hit = false;
       for (const c of world.colliders) {
-        if (px > c.minX - 0.28 && px < c.maxX + 0.28 && pz > c.minZ - 0.28 && pz < c.maxZ + 0.28 && py < c.h + 0.25) {
+        if (px > c.minX - 0.25 && px < c.maxX + 0.25 && pz > c.minZ - 0.25 && pz < c.maxZ + 0.25 && py < c.h + 0.2) {
           hit = true;
           break;
         }
       }
       if (hit) {
-        allowed = Math.max(0.7, d - 0.5);
+        allowed = Math.max(0.75, d - 0.45);
         break;
       }
     }
-    state.camDist = snap || allowed < state.camDist ? allowed : damp(state.camDist, allowed, 3.5, dt);
+    state.camDist = snap || allowed < state.camDist ? allowed : damp(state.camDist, allowed, 3.2, dt);
     const dist = state.camDist;
 
     camera.position.set(
-      camTarget.x + ox * dist,
-      Math.max(0.65, camTarget.y + oy * dist),
-      camTarget.z + oz * dist
+      aimX + ox * dist,
+      Math.max(0.75, aimY + oy * dist),
+      aimZ + oz * dist
     );
-    camera.lookAt(camTarget.x, camTarget.y + 0.12, camTarget.z);
+    camera.lookAt(aimX, aimY, aimZ);
+
+    const targetFov = state.baseFov + (state.running ? 3 : 0);
+    if (Math.abs(camera.fov - targetFov) > 0.02) {
+      camera.fov = damp(camera.fov, targetFov, 4, dt);
+      camera.updateProjectionMatrix();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -545,7 +621,8 @@ async function init() {
     const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = camera.aspect < 0.85 ? 68 : 56;
+    state.baseFov = camera.aspect < 0.85 ? 64 : 50;
+    camera.fov = state.baseFov;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', onResize);
@@ -563,6 +640,7 @@ async function init() {
 
     updatePlayer(dt);
     updateCamera(dt);
+    timeUniform.value = elapsed;
     world.update(elapsed);
 
     // keep the shadow frustum centred on the player; snap to reduce shimmer
@@ -617,6 +695,8 @@ async function init() {
         colliders: world.colliders.length,
         trees: world.mapData.trees.length,
         buildings: world.mapData.buildings.length,
+        vehicles: world.mapData.vehicles.length,
+        treeCards: world.treeInfo?.cards || 0,
       };
     },
     teleport(x, z, yaw = state.yaw) {
@@ -626,12 +706,33 @@ async function init() {
       state.grounded = true;
       state.speed = 0;
       state.yaw = yaw;
-      camTarget.set(x, 1.5, z);
+      camTarget.set(x, 1.48, z);
+      state.camDist = CAM_BASE;
       updateCamera(0, true);
     },
     setView(yaw, pitch) {
       state.yaw = yaw;
-      state.pitch = clamp(pitch, 0.08, 0.62);
+      state.pitch = clamp(pitch, 0.04, 0.56);
+      updateCamera(0, true);
+    },
+    // Deterministic sim helpers for automated checks (no extra rendering cost).
+    press(code, down = true) {
+      if (down) {
+        keys.add(code);
+        if (code === 'Space') jumpQueued = true;
+      } else {
+        keys.delete(code);
+      }
+    },
+    simulate(seconds, step = 1 / 60) {
+      let left = seconds;
+      while (left > 1e-6) {
+        const dt = Math.min(step, left);
+        updatePlayer(dt);
+        updateCamera(dt);
+        left -= dt;
+      }
+      return this.getState();
     },
     world,
     scene,

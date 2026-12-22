@@ -110,7 +110,8 @@ export class Builder {
   }
 
   build(scene, materials, castExcept = []) {
-    const noShadow = new Set(['glass', 'lamp', 'dirt', 'field', 'hills', ...castExcept]);
+    const noShadow = new Set(['glass', 'lamp', 'dirt', 'field', 'hills', 'asphalt', 'paint', 'pavers', ...castExcept]);
+    const noReceive = new Set(['lamp', 'glass']);
     const meshes = {};
     for (const [key, geoms] of this.buckets) {
       const material = materials[key];
@@ -126,7 +127,7 @@ export class Builder {
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = `world-${key}`;
       mesh.castShadow = !noShadow.has(key);
-      mesh.receiveShadow = key !== 'lamp' && key !== 'glass';
+      mesh.receiveShadow = !noReceive.has(key);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       scene.add(mesh);
@@ -138,21 +139,39 @@ export class Builder {
 }
 
 export function createMaterials(textures) {
-  const std = (params) => new THREE.MeshStandardMaterial({ vertexColors: true, ...params });
+  const pbr = (key, extra = {}) => {
+    const t = textures[key];
+    return new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: t?.map || null,
+      normalMap: t?.normalMap || null,
+      roughnessMap: t?.arm || null,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.45,
+      ...extra,
+    });
+  };
   return {
-    plaster: std({ map: textures.plaster, roughness: 0.94, metalness: 0 }),
-    brick: std({ map: textures.brick, roughness: 0.92, metalness: 0 }),
-    concrete: std({ map: textures.concrete, roughness: 0.95, metalness: 0 }),
-    roof: std({ map: textures.roof, roughness: 0.9, metalness: 0 }),
-    asphalt: std({ map: textures.asphalt, roughness: 0.97, metalness: 0 }),
-    dirt: std({ map: textures.dirt, roughness: 1, metalness: 0 }),
-    field: std({ map: textures.field, roughness: 1, metalness: 0 }),
-    wood: std({ map: textures.wood, roughness: 0.88, metalness: 0 }),
-    metal: std({ roughness: 0.46, metalness: 0.55 }),
-    paint: std({ roughness: 0.64, metalness: 0 }),
-    glass: std({ roughness: 0.14, metalness: 0.6 }),
-    rubber: std({ roughness: 0.96, metalness: 0 }),
-    lamp: std({ color: 0xfff3d6, emissive: 0xffc56b, emissiveIntensity: 1.3, roughness: 0.4 }),
-    hills: std({ roughness: 1, metalness: 0 }),
+    asphalt: pbr('asphalt', { roughness: 0.96, envMapIntensity: 0.35 }),
+    plaster: pbr('plaster', { normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.35 }),
+    plasterWhite: pbr('plasterWhite', { normalScale: new THREE.Vector2(0.75, 0.75), envMapIntensity: 0.35 }),
+    brick: pbr('brick', { normalScale: new THREE.Vector2(1.1, 1.1), envMapIntensity: 0.3 }),
+    pavers: pbr('pavers', { normalScale: new THREE.Vector2(1.0, 1.0), envMapIntensity: 0.35 }),
+    concrete: pbr('concrete', { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.35 }),
+    roof: pbr('roof', { normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.3 }),
+    dirt: pbr('dirt', { normalScale: new THREE.Vector2(1.0, 1.0), envMapIntensity: 0.25 }),
+    field: pbr('field', { normalScale: new THREE.Vector2(0.9, 0.9), envMapIntensity: 0.25 }),
+    wood: pbr('wood', { normalScale: new THREE.Vector2(0.7, 0.7), envMapIntensity: 0.35 }),
+    shutter: pbr('shutter', { normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.8, metalness: 0.25, envMapIntensity: 0.7 }),
+    corrugated: pbr('corrugated', { normalScale: new THREE.Vector2(1.2, 1.2), metalness: 0.35, roughness: 0.8, envMapIntensity: 0.8 }),
+    tiles: pbr('tiles', { normalScale: new THREE.Vector2(0.8, 0.8), envMapIntensity: 0.5 }),
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.65, envMapIntensity: 1.0 }),
+    paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05, envMapIntensity: 0.8 }),
+    glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.8 }),
+    rubber: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.3 }),
+    solidDark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.3 }),
+    lamp: new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xfff3d6, emissive: 0xffc56b, emissiveIntensity: 0.9, roughness: 0.4 }),
+    hills: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
   };
 }
