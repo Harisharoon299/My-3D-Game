@@ -186,26 +186,21 @@ export class Builder {
   }
 }
 
-export function createMaterials(textures, { low = false } = {}) {
-  // Phones skip the normal and roughness maps: the colour scan still gives the
-  // surface detail, and the lighting shader gets much cheaper per pixel.
+export function createMaterials(textures) {
+  // Normal and roughness maps stay on for phones too: without them the walls,
+  // shutters and road look flat and plastic.
   const pbr = (key, extra = {}) => {
     const t = textures[key];
-    const mat = new THREE.MeshStandardMaterial({
+    return new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: t?.map || null,
+      normalMap: t?.normalMap || null,
+      roughnessMap: t?.arm || null,
       roughness: 1,
       metalness: 0,
       envMapIntensity: 0.45,
       ...extra,
     });
-    if (!low) {
-      mat.normalMap = t?.normalMap || null;
-      mat.roughnessMap = t?.arm || null;
-    } else {
-      delete mat.normalScale;
-    }
-    return mat;
   };
   return {
     asphalt: pbr('asphalt', { roughness: 0.96, envMapIntensity: 0.35 }),

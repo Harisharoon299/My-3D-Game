@@ -25,10 +25,10 @@ My 3D Game Project: a realistic third-person open-world Android game prototype i
 - **HUD:** location card, minimap with Home pin, discovery toasts, first-visit objective.
 - **Mobile-focused performance**
   - **GTA-style streaming:** the world is split into 48 m grid cells. A cell is built and drawn only when the player comes near it; cells left far behind are removed and their GPU buffers released. The same applies to tree clusters, parked vehicles and power poles.
-  - On phones the draw distance is 150 m with matching fog, so only nearby streets are loaded.
+  - On phones the draw distance is 150 m with matching fog (55-160 m), so only nearby streets are loaded.
   - Phone draw calls and triangles: about 140-180 draw calls and 180k-380k triangles at the bazaar (down from about 170 draw calls and 1.49 million triangles), including the shadow pass.
   - Model files were simplified offline with glTF-Transform (meshoptimizer): character 300k to 66k triangles (13.3 MB to 3.6 MB), power pole 14.7k to 2.1k triangles, vehicles about 18k to 7.5k triangles.
-  - Phone renderer: pixel ratio capped at 1.0 (with automatic drop to 0.6 if the frame rate stays low, and it climbs back when there is headroom), no MSAA, normal and roughness maps skipped, cheaper sky clouds, 1024 px shadow map with a tighter shadow camera that is refreshed every second frame.
+  - Phone renderer: pixel ratio capped at 1.5 (it drops in 0.1 steps to 1.0 if the frame rate stays low, and climbs back when there is headroom), no MSAA, normal and roughness maps kept so walls, shutters and the road keep their detail, 3-octave sky clouds, 1024 px soft shadow map with a tighter shadow camera that is refreshed every second frame.
   - PBR texture sets are 512 px JPGs (1.6 MB total) to keep memory and APK size down.
   - The minimap is pre-rendered once and redrawn every fourth frame on phones.
   - Any device can force the full-quality path with `?hq=1` in the URL.
@@ -166,10 +166,10 @@ The colony is an interpretation for gameplay, not a survey-accurate copy. Buildi
 - Standing idle test: the baked 24 s idle clip plays at weight 1 while standing, the hips stay near rest and the head/arm bones change smoothly over time; the character stays upright in screenshots at 3 s, 7 s and 11 s.
 - Logic test using the in-page simulation helper (`window.__game.press` + `window.__game.simulate`): walk reaches 3.25 m/s with walk weight 1, holding Shift reaches 6.7 m/s with run weight 1, releasing returns to idle (idle weight 1), and Jump goes airborne (about 1.14 m) and lands.
 - Touch test with touch mode forced (`?touch=1`): synthetic touch pointer events on the joystick walked at 3.25 m/s and moved the knob, holding `RUN` reached 6.7 m/s with run weight 1, releasing stopped and cleared the active state, and `JUMP` went airborne and landed.
-- Streaming test: the phone profile has 161 stream items (76 world cells, 47 tree cells, 23 power poles, 15 vehicles). At the bazaar, 50 cells were loaded at once and the rest streamed in over the next seconds; after teleporting about 260 m away, 85 cells were unloaded and far cells loaded (the scene settled at about 137 draw calls and 181k triangles at the bazaar, pixel ratio 1.0 for the screenshot; in the software renderer the adaptive resolution dropped to about 0.6-0.7 because frame rate is low).
+- Streaming test: the phone profile has 161 stream items (76 world cells, 47 tree cells, 23 power poles, 15 vehicles). At the bazaar, 50 cells were loaded at once and the rest streamed in over the next seconds (103 cells after the area fills in); after teleporting to Home (about 95 m away), 11 far cells were unloaded and the home cells loaded (101 loaded, settled at 117 draw calls and 116k triangles). The adaptive resolution keeps the pixel ratio at 1.0 or above in the software renderer (about 1-4 fps here).
 - `npx cap sync android` copied the new bundle (including `public/models/` and `public/textures/`) into `android/app/src/main/assets/public/`.
 - `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain used: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 37.0.0, Gradle 9.8.2. The debug APK is 19,556,240 bytes (18.6 MiB).
-- `aapt2 dump badging` reports package `com.hubdam.colony`, target SDK 37. `apksigner verify` reports **Verifies** with APK Signature Scheme v2 (debug key). The APK zip lists the new bundle `assets/public/assets/index-CWQQ-DRh.js`, the simplified `player.glb` (3.7 MB) and `power-pole.glb` (0.7 MB).
+- `aapt2 dump badging` reports package `com.hubdam.colony`, target SDK 37. `apksigner verify` reports **Verifies** with APK Signature Scheme v2 (debug key). The APK zip lists the new bundle `assets/public/assets/index-DXk4tfm2.js`, the simplified `player.glb` (3.7 MB) and `power-pole.glb` (0.7 MB).
 
 ## Not verified here
 

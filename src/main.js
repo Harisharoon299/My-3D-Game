@@ -33,7 +33,8 @@ const isHandset =
 // Phones get the lean renderer: shorter draw distance, streaming chunks, lighter shaders.
 // Add ?hq=1 to the URL to force the full-quality path on any device.
 const lowPower = isHandset && params.get('hq') !== '1';
-const MAX_DPR = lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+const MAX_DPR = lowPower ? 1.5 : Math.min(window.devicePixelRatio || 1, 2);
+const MIN_DPR = lowPower ? 1.0 : MAX_DPR;
 const DRAW_DISTANCE = lowPower ? 150 : 760;
 
 if (isTouch) document.body.classList.add('touch');
@@ -78,7 +79,7 @@ async function init() {
   renderer.setPixelRatio(renderScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = isHandset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // On phones the shadow map is refreshed every few frames instead of every frame.
   renderer.shadowMap.autoUpdate = !lowPower;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -86,7 +87,7 @@ async function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = lowPower ? new THREE.Fog(0xc8d3dc, 42, 150) : new THREE.Fog(0xc8d3dc, 150, 800);
+  scene.fog = lowPower ? new THREE.Fog(0xc8d3dc, 55, 160) : new THREE.Fog(0xc8d3dc, 150, 800);
   scene.environmentIntensity = 0.5;
 
   const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, lowPower ? 420 : 1800);
@@ -133,7 +134,7 @@ async function init() {
         float a = 0.5;
         mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
         #ifdef MOBILE_LOW
-        for (int i = 0; i < 2; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+        for (int i = 0; i < 3; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
         #else
         for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
         #endif
@@ -148,12 +149,8 @@ async function init() {
         col += sunColor * (pow(sd, 900.0) * 2.4 + pow(sd, 24.0) * 0.16);
         vec2 uv = dir.xz / (h + 0.16) * 0.72 + vec2(uTime * 0.004, uTime * 0.0015);
         float f = fbm(uv * 1.3);
-        #ifdef MOBILE_LOW
-        float cloud = smoothstep(0.48, 0.7, f);
-        #else
         float detail = fbm(uv * 3.4 + 11.0);
         float cloud = smoothstep(0.53, 0.76, f + detail * 0.2);
-        #endif
         cloud *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.7, 0.98, h) * 0.4);
         vec3 cloudCol = mix(vec3(0.66, 0.72, 0.80), vec3(1.08, 1.05, 1.0), smoothstep(0.2, 0.9, f));
         col = mix(col, cloudCol, cloud * 0.88);
@@ -202,7 +199,7 @@ async function init() {
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.25);
   sun.castShadow = true;
   const shadowSize = lowPower ? 1024 : 2048;
-  const shadowRange = lowPower ? 30 : 48;
+  const shadowRange = lowPower ? 34 : 48;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.camera.left = -shadowRange;
   sun.shadow.camera.right = shadowRange;
@@ -212,7 +209,7 @@ async function init() {
   sun.shadow.camera.far = lowPower ? 130 : 190;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = lowPower ? 1.2 : 2.4;
+  sun.shadow.radius = lowPower ? 1.6 : 2.4;
   scene.add(sun);
   scene.add(sun.target);
   const sunOffset = new THREE.Vector3(-42, 64, 36);
@@ -709,8 +706,8 @@ async function init() {
           lowFpsStreak = 0;
           highFpsStreak = 0;
         }
-        if (lowFpsStreak >= 2 && renderScale > 0.6) {
-          renderScale = Math.max(0.6, renderScale - 0.15);
+        if (lowFpsStreak >= 2 && renderScale > MIN_DPR) {
+          renderScale = Math.max(MIN_DPR, renderScale - 0.1);
           renderer.setPixelRatio(renderScale);
           lowFpsStreak = 0;
         } else if (highFpsStreak >= 5 && renderScale < MAX_DPR) {
