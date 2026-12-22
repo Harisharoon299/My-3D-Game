@@ -166,13 +166,13 @@ The colony is an interpretation for gameplay, not a survey-accurate copy. Buildi
 - `npx cap sync android` copied the new bundle (including `public/models/` and `public/textures/`) into `android/app/src/main/assets/public/`.
 - `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain used: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 37.0.0, Gradle 9.8.2. The debug APK is 19,556,240 bytes (18.6 MiB).
 - `aapt2 dump badging` reports package `com.hubdam.colony`, label `Hub Dam Colony`, launcher `com.hubdam.colony.MainActivity`, target SDK 37, and the landscape feature. `apksigner verify` reports **Verifies** with APK Signature Scheme v2 (debug key). The APK zip lists the new bundle `assets/public/assets/index-DxGN22MB.js`, `player.glb`, vehicle GLBs and texture files.
+- The GitHub Actions **Build Android debug APK** run for commit `f107066` completed successfully, and the [v0.1.0-phase1 release](https://github.com/Harisharoon299/My-3D-Game/releases/tag/v0.1.0-phase1) now serves the redesigned APK (`hub-dam-colony-debug.apk`, 19,548,030 bytes from CI).
 
 ## Not verified here
 
 - **The APK was not installed or run on a phone or Android emulator.** No Android device was attached to this workspace, so install, touch feel, WebView behaviour, thermals and real frame rate still need a device test.
 - **No real-hardware performance measurement.** The cloud browser uses software rendering (about 1 fps), which says nothing about phone speed. At the bazaar start the scene reports about 170 draw calls, 1.49 million triangles (including the shadow pass), 81 texture bindings, 15 parked vehicles and about 7,350 leaf cards via `window.__game.getState()`. The 186k-triangle character and the extra model/texture data make this heavier than the first Phase 1 build; profile on the target phone, and reduce shadow casters or leaf-card count if needed.
 - **The phone-landscape layout at `844 × 390` was not re-captured after the redesign.** The touch overlay was checked at the cloud preview size (about `1024 × 693`); confirm the HUD and joystick placement on a real phone screen.
-- **The GitHub Actions workflow run is confirmed after pushing**; the same Gradle task passed locally.
 - **Only a debug-signed APK exists.** A Play Store release needs your own keystore, signing configuration, and an app bundle.
 
 ## Troubleshooting
