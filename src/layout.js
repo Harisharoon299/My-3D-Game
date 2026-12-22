@@ -41,7 +41,7 @@ const VEHICLES = [
   { type: 'moped', x: 79.7, z: -64, rot: 0.2, tint: 0x3a3d40, desat: 0.6, bright: 0.95 },
 ];
 
-export async function buildWorld(scene, textures, materials, timeUniform) {
+export async function buildWorld(scene, textures, materials, timeUniform, streamer) {
   const builder = new Builder();
   const rng = mulberry32(20261222);
   const colliders = [];
@@ -55,7 +55,7 @@ export async function buildWorld(scene, textures, materials, timeUniform) {
   };
   const trees = [];
   const signMatCache = new Map();
-  const worldModels = new WorldModels(scene);
+  const worldModels = new WorldModels(scene, undefined, streamer);
   const modelsReady = Promise.all([
     worldModels.loadVehicleTypes([...new Set(VEHICLES.map((v) => v.type))]),
     worldModels.loadPowerPole(),
@@ -97,6 +97,7 @@ export async function buildWorld(scene, textures, materials, timeUniform) {
   }
 
   function addTree(x, z, opts = {}) {
+    mapData.trees.push({ x, z, small: !!opts.small });
     trees.push({
       x, z,
       s: opts.s ?? 1,
@@ -1393,7 +1394,7 @@ export async function buildWorld(scene, textures, materials, timeUniform) {
     scene.add(trunks);
     scene.add(leaves);
   }
-  const treeInfo = buildTrees(scene, trees, timeUniform);
+  const treeInfo = buildTrees(scene, trees, timeUniform, streamer);
 
   // Home pin above the gate
   const homeSprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -1405,8 +1406,8 @@ export async function buildWorld(scene, textures, materials, timeUniform) {
   homeSprite.name = 'home-marker';
   scene.add(homeSprite);
 
-  // Build merged static world geometry
-  const meshes = builder.build(scene, materials, ['hills']);
+  // Register the static world as streamable grid chunks (built as the player approaches)
+  const chunkCount = builder.buildStreamed(scene, materials, ['hills'], streamer);
 
   // ---------------------------------------------------------------------------
   // Location names
@@ -1449,5 +1450,5 @@ export async function buildWorld(scene, textures, materials, timeUniform) {
     homeSprite.position.y = 3.05 + Math.sin(time * 2.2) * 0.08;
   }
 
-  return { colliders, mapData, getLocationName, update, meshes, homeSprite, treeInfo };
+  return { colliders, mapData, getLocationName, update, streamer, chunks: chunkCount, homeSprite, treeInfo };
 }

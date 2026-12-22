@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './textures.js';
+import { CELL_SIZE } from './Streamer.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -173,7 +174,7 @@ function makeTreeKit(seed, small) {
  * Builds realistic instanced trees: merged branch skeletons and thousands of
  * alpha-cutout leaf cards. A light vertex sway animates the foliage.
  */
-export function buildTrees(scene, trees, timeUniform) {
+export function buildTrees(scene, trees, timeUniform, streamer) {
   const leafTex = makeLeafTexture();
   const barkTex = makeBarkTexture();
   const kits = [
@@ -203,72 +204,123 @@ export function buildTrees(scene, trees, timeUniform) {
   };
   leafMat.customProgramCacheKey = () => 'leaf-sway-v1';
 
-  // group trees by kit so each skeleton is drawn with a single instanced mesh
-  const buckets = new Map();
+  // group trees by grid cell and kit, so each cell is one streamed chunk
+  const cells = new Map();
   for (const t of trees) {
     const idx = (t.small ? 3 : 0) + Math.floor((t.tone ?? 0.3) * 3) % 3;
-    if (!buckets.has(idx)) buckets.set(idx, []);
-    buckets.get(idx).push(t);
+    const cx = Math.floor(t.x / CELL_SIZE);
+    const cz = Math.floor(t.z / CELL_SIZE);
+    const ck = `${cx}|${cz}`;
+    let cell = cells.get(ck);
+    if (!cell) {
+      cell = { x: (cx + 0.5) * CELL_SIZE, z: (cz + 0.5) * CELL_SIZE, kits: new Map() };
+      cells.set(ck, cell);
+    }
+    let list = cell.kits.get(idx);
+    if (!list) {
+      list = [];
+      cell.kits.set(idx, list);
+    }
+    list.push(t);
   }
   const leafPalette = [0xf3f6e4, 0xdde8cd, 0xece6cb, 0xd2e0c0, 0xe4ead2, 0xc9d8b9];
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  const leafTransforms = [];
+  let cardCount = 0;
   const M = new THREE.Matrix4();
   const L = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
 
-  for (const [idx, list] of buckets) {
-    const kit = kits[idx < 3 ? 0 : 1][idx % 3];
-    const trunks = new THREE.InstancedMesh(kit.geo, barkMat, list.length);
-    list.forEach((t, i) => {
-      const s = t.s;
-      dummy.position.set(t.x, 0, t.z);
-      dummy.rotation.set(0, t.rot, 0);
-      dummy.scale.setScalar(s);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-      col.setHex(0xffffff).multiplyScalar(0.82 + ((t.tone ?? 0.3) * 0.3));
-      trunks.setColorAt(i, col);
-      M.copy(dummy.matrix);
-      const baseSize = kit.small ? 1.45 : 2.15;
-      for (const c of kit.crowns) {
-        // one big card per crown plus a second, smaller one tilted the other way
-        const count = kit.small ? 2 : 2;
-        for (let k = 0; k < count; k++) {
-          const off = baseSize * 0.22;
-          e.set((Math.sin(t.rot + c.x * 3.1 + k * 2.1)) * 0.38, t.rot + c.z * 2.3 + k * 1.15, (Math.cos(c.z * 2.7 + k * 1.9)) * 0.34);
-          q.setFromEuler(e);
-          const size = baseSize * (k === 0 ? 1.0 : 0.72) * (0.86 + ((t.tone ?? 0.3) * 0.25));
-          L.compose(
-            new THREE.Vector3(c.x + Math.cos(k * 2.4 + c.z) * off, c.y + (k === 0 ? 0.1 : 0.28), c.z + Math.sin(k * 2.4 + c.y) * off),
-            q,
-            new THREE.Vector3(size, size * 0.9, size)
-          );
-          leafTransforms.push({ matrix: new THREE.Matrix4().multiplyMatrices(M, L), color: leafPalette[Math.floor((t.tone ?? 0.3) * 13 + k * 2 + c.x * 3) % leafPalette.length] });
+  for (const cell of cells.values()) {
+    const parts = [];
+    for (const [idx, list] of cell.kits) {
+      const kit = kits[idx < 3 ? 0 : 1][idx % 3];
+      const part = { kit, trunks: [], leaves: [] };
+      list.forEach((t, i) => {
+        const s = t.s;
+        dummy.position.set(t.x, 0, t.z);
+        dummy.rotation.set(0, t.rot, 0);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        part.trunks.push({
+          matrix: dummy.matrix.clone(),
+          color: 0.82 + ((t.tone ?? 0.3) * 0.3),
+        });
+        M.copy(dummy.matrix);
+        const baseSize = kit.small ? 1.45 : 2.15;
+        for (const c of kit.crowns) {
+          // one big card per crown plus a second, smaller one tilted the other way
+          for (let k = 0; k < 2; k++) {
+            const off = baseSize * 0.22;
+            e.set((Math.sin(t.rot + c.x * 3.1 + k * 2.1)) * 0.38, t.rot + c.z * 2.3 + k * 1.15, (Math.cos(c.z * 2.7 + k * 1.9)) * 0.34);
+            q.setFromEuler(e);
+            const size = baseSize * (k === 0 ? 1.0 : 0.72) * (0.86 + ((t.tone ?? 0.3) * 0.25));
+            L.compose(
+              new THREE.Vector3(c.x + Math.cos(k * 2.4 + c.z) * off, c.y + (k === 0 ? 0.1 : 0.28), c.z + Math.sin(k * 2.4 + c.y) * off),
+              q,
+              new THREE.Vector3(size, size * 0.9, size)
+            );
+            part.leaves.push({
+              matrix: new THREE.Matrix4().multiplyMatrices(M, L),
+              color: leafPalette[Math.floor((t.tone ?? 0.3) * 13 + k * 2 + c.x * 3) % leafPalette.length],
+            });
+            cardCount++;
+          }
         }
-      }
+      });
+      parts.push(part);
+    }
+
+    let meshes = null;
+    streamer.add({
+      x: cell.x,
+      z: cell.z,
+      r: Math.SQRT1_2 * CELL_SIZE,
+      load() {
+        if (!meshes) {
+          meshes = [];
+          for (const part of parts) {
+            const trunks = new THREE.InstancedMesh(part.kit.geo, barkMat, part.trunks.length);
+            part.trunks.forEach((it, i) => {
+              trunks.setMatrixAt(i, it.matrix);
+              col.setScalar(it.color);
+              trunks.setColorAt(i, col);
+            });
+            trunks.instanceMatrix.needsUpdate = true;
+            if (trunks.instanceColor) trunks.instanceColor.needsUpdate = true;
+            trunks.castShadow = true;
+            trunks.receiveShadow = true;
+            trunks.name = 'tree-trunks';
+            meshes.push(trunks);
+
+            if (part.leaves.length) {
+              const leaves = new THREE.InstancedMesh(cardGeo, leafMat, part.leaves.length);
+              part.leaves.forEach((it, i) => {
+                leaves.setMatrixAt(i, it.matrix);
+                col.setHex(it.color);
+                leaves.setColorAt(i, col);
+              });
+              leaves.instanceMatrix.needsUpdate = true;
+              if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+              leaves.castShadow = true;
+              leaves.receiveShadow = false;
+              leaves.name = 'tree-leaves';
+              meshes.push(leaves);
+            }
+          }
+        }
+        for (const m of meshes) scene.add(m);
+      },
+      unload() {
+        if (!meshes) return;
+        for (const m of meshes) {
+          if (m.parent) m.parent.remove(m);
+          m.dispose();
+        }
+      },
     });
-    trunks.instanceMatrix.needsUpdate = true;
-    if (trunks.instanceColor) trunks.instanceColor.needsUpdate = true;
-    trunks.castShadow = true;
-    trunks.receiveShadow = true;
-    trunks.name = 'tree-trunks';
-    scene.add(trunks);
   }
 
-  const leaves = new THREE.InstancedMesh(cardGeo, leafMat, leafTransforms.length);
-  leafTransforms.forEach((it, i) => {
-    leaves.setMatrixAt(i, it.matrix);
-    col.setHex(it.color);
-    leaves.setColorAt(i, col);
-  });
-  leaves.instanceMatrix.needsUpdate = true;
-  if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
-  leaves.castShadow = true;
-  leaves.receiveShadow = false;
-  leaves.name = 'tree-leaves';
-  scene.add(leaves);
-  return { trunks: buckets.size, cards: leafTransforms.length };
+  return { trunks: cells.size, cards: cardCount, treeCells: cells.size };
 }

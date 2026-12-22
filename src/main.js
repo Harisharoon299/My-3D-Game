@@ -7,6 +7,7 @@ import { createMaterials } from './Builder.js';
 import { buildWorld } from './layout.js';
 import { createPlayer } from './Player.js';
 import { Minimap } from './Minimap.js';
+import { Streamer } from './Streamer.js';
 
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loadingText');
@@ -29,6 +30,11 @@ const isHandset =
   isTouch ||
   Math.min(window.screen?.width || 1920, window.screen?.height || 1080) < 820 ||
   /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+// Phones get the lean renderer: shorter draw distance, streaming chunks, lighter shaders.
+// Add ?hq=1 to the URL to force the full-quality path on any device.
+const lowPower = isHandset && params.get('hq') !== '1';
+const MAX_DPR = lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+const DRAW_DISTANCE = lowPower ? 150 : 760;
 
 if (isTouch) document.body.classList.add('touch');
 
@@ -68,19 +74,22 @@ async function init() {
     throw err;
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isHandset ? 1.5 : 2));
+  let renderScale = MAX_DPR;
+  renderer.setPixelRatio(renderScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = isHandset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  // On phones the shadow map is refreshed every few frames instead of every frame.
+  renderer.shadowMap.autoUpdate = !lowPower;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xc8d3dc, 150, 800);
+  scene.fog = lowPower ? new THREE.Fog(0xc8d3dc, 42, 150) : new THREE.Fog(0xc8d3dc, 150, 800);
   scene.environmentIntensity = 0.5;
 
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1800);
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, lowPower ? 420 : 1800);
 
   // Bright afternoon sky with drifting procedural clouds and a warm sun halo.
   const timeUniform = { value: 0 };
@@ -95,6 +104,7 @@ async function init() {
       sunDirection: { value: sunDirection },
       uTime: timeUniform,
     },
+    defines: lowPower ? { MOBILE_LOW: '' } : {},
     vertexShader: `
       varying vec3 vWorldPosition;
       void main() {
@@ -122,7 +132,11 @@ async function init() {
         float v = 0.0;
         float a = 0.5;
         mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+        #ifdef MOBILE_LOW
+        for (int i = 0; i < 2; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+        #else
         for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
+        #endif
         return v;
       }
       void main() {
@@ -134,8 +148,12 @@ async function init() {
         col += sunColor * (pow(sd, 900.0) * 2.4 + pow(sd, 24.0) * 0.16);
         vec2 uv = dir.xz / (h + 0.16) * 0.72 + vec2(uTime * 0.004, uTime * 0.0015);
         float f = fbm(uv * 1.3);
+        #ifdef MOBILE_LOW
+        float cloud = smoothstep(0.48, 0.7, f);
+        #else
         float detail = fbm(uv * 3.4 + 11.0);
         float cloud = smoothstep(0.53, 0.76, f + detail * 0.2);
+        #endif
         cloud *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.7, 0.98, h) * 0.4);
         vec3 cloudCol = mix(vec3(0.66, 0.72, 0.80), vec3(1.08, 1.05, 1.0), smoothstep(0.2, 0.9, f));
         col = mix(col, cloudCol, cloud * 0.88);
@@ -152,6 +170,8 @@ async function init() {
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   sky.name = 'sky';
+  // the phone camera far plane is closer, so keep the sky sphere inside it
+  if (lowPower) sky.scale.setScalar(0.4);
   scene.add(sky);
 
   // Bake the sky and ground into an environment map so glass, paint and metal reflect the real sky.
@@ -181,17 +201,18 @@ async function init() {
 
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.25);
   sun.castShadow = true;
-  const shadowSize = isHandset ? 1024 : 2048;
+  const shadowSize = lowPower ? 1024 : 2048;
+  const shadowRange = lowPower ? 30 : 48;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.camera.left = -48;
-  sun.shadow.camera.right = 48;
-  sun.shadow.camera.top = 48;
-  sun.shadow.camera.bottom = -48;
+  sun.shadow.camera.left = -shadowRange;
+  sun.shadow.camera.right = shadowRange;
+  sun.shadow.camera.top = shadowRange;
+  sun.shadow.camera.bottom = -shadowRange;
   sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 190;
+  sun.shadow.camera.far = lowPower ? 130 : 190;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = isHandset ? 1.5 : 2.4;
+  sun.shadow.radius = lowPower ? 1.2 : 2.4;
   scene.add(sun);
   scene.add(sun.target);
   const sunOffset = new THREE.Vector3(-42, 64, 36);
@@ -200,13 +221,21 @@ async function init() {
   await nextFrame();
 
   const textures = await createTextures(renderer.capabilities.getMaxAnisotropy());
-  const materials = createMaterials(textures);
+  const materials = createMaterials(textures, { low: lowPower });
   timeUniform.value = 0;
+
+  // GTA-style streaming: only cells near the player are built and drawn.
+  const streamer = new Streamer({
+    loadRadius: DRAW_DISTANCE,
+    unloadRadius: DRAW_DISTANCE + 36,
+    budget: lowPower ? 2 : 3,
+    snapBudget: lowPower ? 48 : 999,
+  });
 
   loadingText.textContent = 'Building houses, roads and planting trees...';
   await nextFrame();
   const [world, player] = await Promise.all([
-    buildWorld(scene, textures, materials, timeUniform),
+    buildWorld(scene, textures, materials, timeUniform, streamer),
     createPlayer(scene),
   ]);
   const minimap = new Minimap(minimapCanvas, world.mapData);
@@ -232,6 +261,7 @@ async function init() {
   };
   const camTarget = new THREE.Vector3(state.pos.x, 1.48, state.pos.z);
   const CAM_BASE = 4.6;
+  streamer.update(state.pos.x, state.pos.z, 0, true);
 
   const keys = new Set();
   const input = { jx: 0, jy: 0, runTouch: false };
@@ -610,7 +640,7 @@ async function init() {
     }
     if (elapsed > 13) desktopHint.classList.add('fade');
 
-    if (frameNo % 2 === 0) minimap.draw(state.pos.x, state.pos.z, state.facing);
+    if (frameNo % (lowPower ? 4 : 2) === 0) minimap.draw(state.pos.x, state.pos.z, state.facing);
   }
 
   // ---------------------------------------------------------------------------
@@ -631,6 +661,8 @@ async function init() {
 
   let lastTime = performance.now();
   fpsTime = lastTime;
+  let lowFpsStreak = 0;
+  let highFpsStreak = 0;
 
   function frame(now) {
     const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000));
@@ -640,8 +672,12 @@ async function init() {
 
     updatePlayer(dt);
     updateCamera(dt);
+    // keep the sky dome centred on the camera so it is never clipped by the far plane
+    sky.position.copy(camera.position);
     timeUniform.value = elapsed;
     world.update(elapsed);
+    // stream cells in as the player moves, and release cells left far behind
+    streamer.update(state.pos.x, state.pos.z, dt, false);
 
     // keep the shadow frustum centred on the player; snap to reduce shimmer
     const sx = Math.round(state.pos.x / 4) * 4;
@@ -649,6 +685,7 @@ async function init() {
     sun.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
     sun.target.position.set(sx, 0, sz);
     sun.target.updateMatrixWorld();
+    if (lowPower) renderer.shadowMap.needsUpdate = frameNo % 2 === 1;
 
     updateHud(dt);
     renderer.render(scene, camera);
@@ -658,6 +695,30 @@ async function init() {
       fps = (fpsFrames * 1000) / (now - fpsTime);
       fpsFrames = 0;
       fpsTime = now;
+
+      // Adaptive resolution: if the phone struggles, render fewer pixels; if it
+      // runs freely, raise the resolution again (up to the device pixel ratio cap).
+      if (lowPower) {
+        if (fps < 26) {
+          lowFpsStreak++;
+          highFpsStreak = 0;
+        } else if (fps > 50) {
+          highFpsStreak++;
+          lowFpsStreak = 0;
+        } else {
+          lowFpsStreak = 0;
+          highFpsStreak = 0;
+        }
+        if (lowFpsStreak >= 2 && renderScale > 0.6) {
+          renderScale = Math.max(0.6, renderScale - 0.15);
+          renderer.setPixelRatio(renderScale);
+          lowFpsStreak = 0;
+        } else if (highFpsStreak >= 5 && renderScale < MAX_DPR) {
+          renderScale = Math.min(MAX_DPR, renderScale + 0.1);
+          renderer.setPixelRatio(renderScale);
+          highFpsStreak = 0;
+        }
+      }
     }
 
     if (!started) {
@@ -697,6 +758,15 @@ async function init() {
         buildings: world.mapData.buildings.length,
         vehicles: world.mapData.vehicles.length,
         treeCards: world.treeInfo?.cards || 0,
+        treeCells: world.treeInfo?.treeCells || 0,
+        chunks: world.chunks || 0,
+        streamItems: streamer.items.length,
+        loadedCells: streamer.loadedCount,
+        loads: streamer.loads,
+        unloads: streamer.unloads,
+        pixelRatio: renderer.getPixelRatio(),
+        drawDistance: DRAW_DISTANCE,
+        lowPower,
       };
     },
     teleport(x, z, yaw = state.yaw) {
@@ -709,6 +779,7 @@ async function init() {
       camTarget.set(x, 1.48, z);
       state.camDist = CAM_BASE;
       updateCamera(0, true);
+      streamer.update(x, z, 0, true);
     },
     setView(yaw, pitch) {
       state.yaw = yaw;

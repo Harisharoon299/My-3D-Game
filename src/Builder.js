@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CELL_SIZE } from './Streamer.js';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const _pos = new THREE.Vector3();
@@ -41,8 +42,9 @@ function scaleBoxUV(geo, w, h, d, uv) {
  * one static mesh. This keeps the colony to a small number of draw calls.
  */
 export class Builder {
-  constructor() {
-    this.buckets = new Map();
+  constructor(cellSize = CELL_SIZE) {
+    this.cellSize = cellSize;
+    this.cells = new Map();
   }
 
   push(key, geometry, color = 0xffffff, opts = {}, parent = null) {
@@ -64,12 +66,18 @@ export class Builder {
     if (parent) m.premultiply(parent);
     geometry.applyMatrix4(m);
 
-    let list = this.buckets.get(key);
-    if (!list) {
-      list = [];
-      this.buckets.set(key, list);
+    // Sort every piece into a world grid cell so the chunks can stream in and out.
+    geometry.computeBoundingBox();
+    geometry.boundingBox.getCenter(_pos);
+    const cx = Math.floor(_pos.x / this.cellSize);
+    const cz = Math.floor(_pos.z / this.cellSize);
+    const ck = `${cx}|${cz}`;
+    let cell = this.cells.get(ck);
+    if (!cell) {
+      cell = { cx, cz, x: (cx + 0.5) * this.cellSize, z: (cz + 0.5) * this.cellSize, geoms: [] };
+      this.cells.set(ck, cell);
     }
-    list.push(geometry);
+    cell.geoms.push({ key, geometry });
   }
 
   box(key, w, h, d, opts = {}, parent = null) {
@@ -109,48 +117,95 @@ export class Builder {
     this.push(key, g, opts.color ?? 0xffffff, opts, parent);
   }
 
-  build(scene, materials, castExcept = []) {
+  /**
+   * Registers one streamable chunk per grid cell. Geometry is merged lazily the
+   * first time the player comes close, and its GPU buffers are released when the
+   * player leaves. Returns the number of chunks.
+   */
+  buildStreamed(scene, materials, castExcept = [], streamer) {
     const noShadow = new Set(['glass', 'lamp', 'dirt', 'field', 'hills', 'asphalt', 'paint', 'pavers', ...castExcept]);
     const noReceive = new Set(['lamp', 'glass']);
-    const meshes = {};
-    for (const [key, geoms] of this.buckets) {
-      const material = materials[key];
-      if (!material) {
-        console.warn('[builder] no material for bucket', key);
-        continue;
-      }
-      const merged = geoms.length === 1 ? geoms[0] : mergeGeometries(geoms, false);
-      if (!merged) {
-        console.warn('[builder] could not merge bucket', key);
-        continue;
-      }
-      const mesh = new THREE.Mesh(merged, material);
-      mesh.name = `world-${key}`;
-      mesh.castShadow = !noShadow.has(key);
-      mesh.receiveShadow = !noReceive.has(key);
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      scene.add(mesh);
-      meshes[key] = mesh;
-      if (geoms.length > 1) geoms.forEach((g) => g.dispose());
+    const halfDiag = Math.SQRT1_2 * this.cellSize;
+    for (const cell of this.cells.values()) {
+      const raw = cell.geoms;
+      let built = null;
+      streamer.add({
+        x: cell.x,
+        z: cell.z,
+        r: halfDiag,
+        load() {
+          if (built) {
+            for (const m of built) scene.add(m);
+            return;
+          }
+          built = [];
+          const byKey = new Map();
+          for (const g of raw) {
+            let list = byKey.get(g.key);
+            if (!list) {
+              list = [];
+              byKey.set(g.key, list);
+            }
+            list.push(g.geometry);
+          }
+          raw.length = 0;
+          for (const [key, geoms] of byKey) {
+            const material = materials[key];
+            if (!material) {
+              console.warn('[builder] no material for bucket', key);
+              continue;
+            }
+            const merged = geoms.length === 1 ? geoms[0] : mergeGeometries(geoms, false);
+            if (!merged) {
+              console.warn('[builder] could not merge bucket', key);
+              continue;
+            }
+            if (geoms.length > 1) geoms.forEach((g) => g.dispose());
+            merged.computeBoundingSphere();
+            const mesh = new THREE.Mesh(merged, material);
+            mesh.name = `world-${key}`;
+            mesh.castShadow = !noShadow.has(key);
+            mesh.receiveShadow = !noReceive.has(key);
+            mesh.matrixAutoUpdate = false;
+            mesh.updateMatrix();
+            scene.add(mesh);
+            built.push(mesh);
+          }
+          byKey.clear();
+        },
+        unload() {
+          if (!built) return;
+          for (const m of built) {
+            if (m.parent) m.parent.remove(m);
+            m.geometry.dispose();
+          }
+        },
+      });
     }
-    return meshes;
+    return this.cells.size;
   }
 }
 
-export function createMaterials(textures) {
+export function createMaterials(textures, { low = false } = {}) {
+  // Phones skip the normal and roughness maps: the colour scan still gives the
+  // surface detail, and the lighting shader gets much cheaper per pixel.
   const pbr = (key, extra = {}) => {
     const t = textures[key];
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: t?.map || null,
-      normalMap: t?.normalMap || null,
-      roughnessMap: t?.arm || null,
       roughness: 1,
       metalness: 0,
       envMapIntensity: 0.45,
       ...extra,
     });
+    if (!low) {
+      mat.normalMap = t?.normalMap || null;
+      mat.roughnessMap = t?.arm || null;
+    } else {
+      delete mat.normalScale;
+    }
+    return mat;
   };
   return {
     asphalt: pbr('asphalt', { roughness: 0.96, envMapIntensity: 0.35 }),

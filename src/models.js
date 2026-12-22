@@ -143,10 +143,12 @@ function contactBlobTexture() {
 }
 
 export class WorldModels {
-  constructor(scene, loader = new GLTFLoader()) {
+  constructor(scene, loader = new GLTFLoader(), streamer = null) {
     this.scene = scene;
     this.loader = loader;
+    this.streamer = streamer;
     this.models = {};
+    this.poleMaterial = null;
     this.blobTex = contactBlobTexture();
   }
 
@@ -203,6 +205,14 @@ export class WorldModels {
     blob.renderOrder = 1;
     this.scene.add(blob);
 
+    if (this.streamer) {
+      this.streamer.add({
+        x, z, r: 3,
+        load() { group.visible = true; blob.visible = true; },
+        unload() { group.visible = false; blob.visible = false; },
+      });
+    }
+
     return { group, width: w * scale, depth: d * scale, height: h * scale };
   }
 
@@ -222,6 +232,13 @@ export class WorldModels {
       group.add(mesh);
     }
     this.scene.add(group);
+    if (this.streamer) {
+      this.streamer.add({
+        x, z, r: 2,
+        load() { group.visible = true; },
+        unload() { group.visible = false; },
+      });
+    }
     return group;
   }
 }
