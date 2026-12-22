@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1b1712" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Hub Dam Colony</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Hub Dam Colony 3D game view"></canvas>
+
+      <div id="loading">
+        <div class="loading-card">
+          <div class="brand-mark">HDC</div>
+          <h1>HUB DAM COLONY</h1>
+          <p id="loadingText">Building the streets...</p>
+          <div class="loader"><span></span></div>
+        </div>
+      </div>
+
+      <div id="hud" class="hidden">
+        <div class="hud-top-left">
+          <div class="hud-card">
+            <div class="eyebrow">PHASE 1 &middot; HUB DAM COLONY</div>
+            <div id="locationName" class="location-name">Hub Dam Colony</div>
+            <div class="meta-row">
+              <span>15:40</span><i></i><span>25&deg;C</span><i></i><span>Clear</span>
+            </div>
+          </div>
+          <div id="objective" class="objective">
+            <span class="objective-dot"></span>
+            <span id="objectiveText">Explore the colony. Find the blue Home marker.</span>
+          </div>
+        </div>
+
+        <div class="minimap-wrap">
+          <canvas id="minimap" width="180" height="180"></canvas>
+          <div class="minimap-north">N</div>
+        </div>
+
+        <div id="toast" class="toast"></div>
+
+        <div id="desktopHint" class="desktop-hint">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
+          <span></span><kbd>Shift</kbd> Run
+          <span></span><kbd>Space</kbd> Jump
+          <span></span><b>Drag</b> Look
+        </div>
+
+        <div class="touch-ui" id="touchUi">
+          <div id="joystick" class="joystick" aria-label="Movement joystick">
+            <div class="joystick-ring"></div>
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+          <div class="action-pad">
+            <button id="runBtn" class="action-btn run-btn" type="button" aria-label="Hold to run">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 6l5 6-5 6M12 6l5 6-5 6" />
+              </svg>
+              <span>RUN</span>
+            </button>
+            <button id="jumpBtn" class="action-btn jump-btn" type="button" aria-label="Jump">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V6M6 12l6-6 6 6" />
+              </svg>
+              <span>JUMP</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

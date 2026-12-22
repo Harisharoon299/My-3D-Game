@@ -1,0 +1,8 @@
+{
+  "appId": "com.hubdam.colony",
+  "appName": "Hub Dam Colony",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#1b1712"
+  }
+}
