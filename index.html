@@ -43,6 +43,24 @@
           <div class="minimap-north">N</div>
         </div>
 
+        <div class="quality-wrap" id="qualityWrap">
+          <button id="qualityBtn" class="quality-btn" type="button" aria-label="Graphics quality" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9" />
+            </svg>
+          </button>
+          <div id="qualityPanel" class="quality-panel hidden" role="dialog" aria-label="Graphics quality">
+            <div class="quality-title">Graphics Quality</div>
+            <div class="quality-options">
+              <button type="button" class="quality-option" data-quality="low"><b>Low</b><span>Fastest</span></button>
+              <button type="button" class="quality-option" data-quality="medium"><b>Medium</b><span>Balanced</span></button>
+              <button type="button" class="quality-option" data-quality="high"><b>High</b><span>Best look</span></button>
+            </div>
+            <div id="qualityNote" class="quality-note"></div>
+          </div>
+        </div>
+
         <div id="toast" class="toast"></div>
 
         <div id="desktopHint" class="desktop-hint">

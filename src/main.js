@@ -30,14 +30,60 @@ const isHandset =
   isTouch ||
   Math.min(window.screen?.width || 1920, window.screen?.height || 1080) < 820 ||
   /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-// Phones get the lean renderer: shorter draw distance, streaming chunks, lighter shaders.
-// Add ?hq=1 to the URL to force the full-quality path on any device.
-const lowPower = isHandset && params.get('hq') !== '1';
-// Render close to the screen's own resolution so nothing looks blocky. On phones
-// the adaptive loop below lowers this in steps only if the frame rate drops.
-const MAX_DPR = lowPower ? Math.min(window.devicePixelRatio || 1, 2.5) : Math.min(window.devicePixelRatio || 1, 2);
-const MIN_DPR = lowPower ? Math.min(1.25, MAX_DPR) : MAX_DPR;
-const DRAW_DISTANCE = lowPower ? 150 : 760;
+const deviceDpr = window.devicePixelRatio || 1;
+
+// ---------------------------------------------------------------------------
+// Graphics quality tiers. Phones start on Medium so the game runs smoothly out
+// of the box; the player can pick Low (fastest) or High (best look) from the
+// gear button. The choice is saved on the device and applied without a reload.
+// ---------------------------------------------------------------------------
+const QUALITY_KEY = 'hdc-quality';
+const QUALITY_NAMES = ['low', 'medium', 'high'];
+function qualityTier(name) {
+  if (name === 'low') {
+    return {
+      name, label: 'Low',
+      maxDpr: Math.min(deviceDpr, 1), floorDpr: 0.75,
+      draw: 85, fogNear: 34, fogFar: 100, far: 320,
+      shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
+      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2,
+    };
+  }
+  if (name === 'high') {
+    return {
+      name, label: 'High',
+      maxDpr: isHandset ? Math.min(deviceDpr, 2.5) : Math.min(deviceDpr, 2),
+      floorDpr: isHandset ? 1.25 : 2,
+      draw: isHandset ? 160 : 760,
+      fogNear: isHandset ? 55 : 150, fogFar: isHandset ? 170 : 800,
+      far: isHandset ? 460 : 1800,
+      shadow: 2048, shadowRefresh: isHandset ? 2 : 1, skyOct: 4, pbrMaps: true,
+      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8,
+    };
+  }
+  return {
+    name: 'medium', label: 'Medium',
+    maxDpr: isHandset ? Math.min(deviceDpr, 1.75) : Math.min(deviceDpr, 1.5),
+    floorDpr: isHandset ? 0.95 : 1,
+    draw: isHandset ? 128 : 220,
+    fogNear: isHandset ? 46 : 90, fogFar: isHandset ? 138 : 280,
+    far: isHandset ? 380 : 600,
+    shadow: 1024, shadowRefresh: 2, skyOct: 3, pbrMaps: true,
+    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4,
+  };
+}
+function initialQuality() {
+  const fromUrl = (params.get('quality') || '').toLowerCase();
+  if (QUALITY_NAMES.includes(fromUrl)) return fromUrl;
+  if (params.get('hq') === '1') return 'high';
+  if (params.get('hq') === '0') return 'medium';
+  try {
+    const saved = localStorage.getItem(QUALITY_KEY);
+    if (QUALITY_NAMES.includes(saved)) return saved;
+  } catch { /* storage can be blocked in private mode */ }
+  return isHandset ? 'medium' : 'high';
+}
+let quality = qualityTier(initialQuality());
 
 if (isTouch) document.body.classList.add('touch');
 
@@ -77,22 +123,22 @@ async function init() {
     throw err;
   }
 
-  let renderScale = MAX_DPR;
+  let renderScale = quality.maxDpr;
   renderer.setPixelRatio(renderScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = quality.shadow > 0;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // On phones the shadow map is refreshed every few frames instead of every frame.
-  renderer.shadowMap.autoUpdate = !lowPower;
+  // On lighter tiers the shadow map is refreshed every few frames instead of every frame.
+  renderer.shadowMap.autoUpdate = quality.shadowRefresh <= 1;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = lowPower ? new THREE.Fog(0xc8d3dc, 55, 160) : new THREE.Fog(0xc8d3dc, 150, 800);
+  scene.fog = new THREE.Fog(0xc8d3dc, quality.fogNear, quality.fogFar);
   scene.environmentIntensity = 0.5;
 
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, lowPower ? 420 : 1800);
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, quality.far);
 
   // Bright afternoon sky with drifting procedural clouds and a warm sun halo.
   const timeUniform = { value: 0 };
@@ -107,7 +153,7 @@ async function init() {
       sunDirection: { value: sunDirection },
       uTime: timeUniform,
     },
-    defines: lowPower ? { MOBILE_LOW: '' } : {},
+    defines: { SKY_OCTAVES: quality.skyOct },
     vertexShader: `
       varying vec3 vWorldPosition;
       void main() {
@@ -135,11 +181,7 @@ async function init() {
         float v = 0.0;
         float a = 0.5;
         mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-        #ifdef MOBILE_LOW
-        for (int i = 0; i < 3; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
-        #else
-        for (int i = 0; i < 4; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
-        #endif
+        for (int i = 0; i < SKY_OCTAVES; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
         return v;
       }
       void main() {
@@ -169,8 +211,8 @@ async function init() {
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   sky.name = 'sky';
-  // the phone camera far plane is closer, so keep the sky sphere inside it
-  if (lowPower) sky.scale.setScalar(0.4);
+  // when the camera far plane is closer, keep the sky sphere inside it
+  sky.scale.setScalar(quality.far < 1000 ? 0.4 : 1);
   scene.add(sky);
 
   // Bake the sky and ground into an environment map so glass, paint and metal reflect the real sky.
@@ -199,19 +241,20 @@ async function init() {
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xfff0d8, 3.25);
-  sun.castShadow = true;
-  const shadowSize = lowPower ? 1024 : 2048;
-  const shadowRange = lowPower ? 34 : 48;
+  sun.castShadow = quality.shadow > 0;
+  const shadowSize = Math.max(512, quality.shadow || 512);
+  const shadowHigh = quality.shadow >= 2048;
+  const shadowRange = shadowHigh ? (isHandset ? 40 : 48) : 34;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.camera.left = -shadowRange;
   sun.shadow.camera.right = shadowRange;
   sun.shadow.camera.top = shadowRange;
   sun.shadow.camera.bottom = -shadowRange;
   sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = lowPower ? 130 : 190;
+  sun.shadow.camera.far = shadowHigh ? (isHandset ? 150 : 190) : 130;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = lowPower ? 1.6 : 2.4;
+  sun.shadow.radius = shadowHigh ? 2.4 : 1.6;
   scene.add(sun);
   scene.add(sun.target);
   const sunOffset = new THREE.Vector3(-42, 64, 36);
@@ -219,16 +262,16 @@ async function init() {
   loadingText.textContent = 'Loading street textures and 3D models...';
   await nextFrame();
 
-  const textures = await createTextures(renderer.capabilities.getMaxAnisotropy());
-  const materials = createMaterials(textures, { low: lowPower });
+  const textures = await createTextures(renderer.capabilities.getMaxAnisotropy(), quality.aniso);
+  const materials = createMaterials(textures);
   timeUniform.value = 0;
 
   // GTA-style streaming: only cells near the player are built and drawn.
   const streamer = new Streamer({
-    loadRadius: DRAW_DISTANCE,
-    unloadRadius: DRAW_DISTANCE + 36,
-    budget: lowPower ? 2 : 3,
-    snapBudget: lowPower ? 48 : 999,
+    loadRadius: quality.draw,
+    unloadRadius: quality.draw + 36,
+    budget: quality.budget,
+    snapBudget: quality.snapBudget,
   });
 
   loadingText.textContent = 'Building houses, roads and planting trees...';
@@ -639,7 +682,7 @@ async function init() {
     }
     if (elapsed > 13) desktopHint.classList.add('fade');
 
-    if (frameNo % (lowPower ? 4 : 2) === 0) minimap.draw(state.pos.x, state.pos.z, state.facing);
+    if (frameNo % quality.minimapEvery === 0) minimap.draw(state.pos.x, state.pos.z, state.facing);
   }
 
   // ---------------------------------------------------------------------------
@@ -663,6 +706,97 @@ async function init() {
   let lowFpsStreak = 0;
   let highFpsStreak = 0;
 
+  // ---------------------------------------------------------------------------
+  // Graphics quality: apply a tier live (no page reload). The gear button calls
+  // this; the rows below only touch things that can change at runtime.
+  // ---------------------------------------------------------------------------
+  const QUALITY_TUNED = new WeakSet();
+  function tuneMaterial(m, keepMaps, forceDirty) {
+    if (!m || !m.isMeshStandardMaterial) return;
+    if (!QUALITY_TUNED.has(m)) {
+      QUALITY_TUNED.add(m);
+      m.userData.qNormalMap = m.normalMap || null;
+      m.userData.qRoughnessMap = m.roughnessMap || null;
+    }
+    const n = keepMaps ? m.userData.qNormalMap : null;
+    const r = keepMaps ? m.userData.qRoughnessMap : null;
+    if (m.normalMap === n && m.roughnessMap === r && !forceDirty) return;
+    m.normalMap = n;
+    m.roughnessMap = r;
+    m.needsUpdate = true;
+  }
+
+  function applyQuality(name, { persist = true } = {}) {
+    const next = qualityTier(name);
+    const shadowChanged = (quality.shadow > 0) !== (next.shadow > 0);
+    quality = next;
+    if (persist) {
+      try { localStorage.setItem(QUALITY_KEY, quality.name); } catch { /* private mode */ }
+    }
+    // Resolution and adaptive resolution bounds.
+    renderScale = quality.maxDpr;
+    renderer.setPixelRatio(renderScale);
+    lowFpsStreak = 0;
+    highFpsStreak = 0;
+    // View distance, fog, camera range and streaming radius.
+    scene.fog.near = quality.fogNear;
+    scene.fog.far = quality.fogFar;
+    camera.far = quality.far;
+    camera.updateProjectionMatrix();
+    sky.scale.setScalar(quality.far < 1000 ? 0.4 : 1);
+    streamer.loadRadius = quality.draw;
+    streamer.unloadRadius = quality.draw + 36;
+    streamer.budget = quality.budget;
+    streamer.snapBudget = quality.snapBudget;
+    streamer.timer = 0;
+    // Sky cloud detail.
+    skyMat.defines.SKY_OCTAVES = quality.skyOct;
+    skyMat.needsUpdate = true;
+    // Shadows.
+    const shadowsOn = quality.shadow > 0;
+    sun.castShadow = shadowsOn;
+    renderer.shadowMap.enabled = shadowsOn;
+    renderer.shadowMap.autoUpdate = quality.shadowRefresh <= 1;
+    if (shadowsOn) {
+      const size = quality.shadow;
+      const high = size >= 2048;
+      sun.shadow.mapSize.set(size, size);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+      const range = high ? (isHandset ? 40 : 48) : 34;
+      const cam = sun.shadow.camera;
+      cam.left = -range;
+      cam.right = range;
+      cam.top = range;
+      cam.bottom = -range;
+      cam.near = 10;
+      cam.far = high ? (isHandset ? 150 : 190) : 130;
+      cam.updateProjectionMatrix();
+      sun.shadow.radius = high ? 2.4 : 1.6;
+    }
+    // Normal and roughness maps, plus texture filtering.
+    for (const m of Object.values(materials)) tuneMaterial(m, quality.pbrMaps, shadowChanged);
+    scene.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) tuneMaterial(m, quality.pbrMaps, shadowChanged);
+    });
+    const tuneTex = (t) => {
+      if (t && t.isTexture) {
+        t.anisotropy = quality.aniso;
+        t.needsUpdate = true;
+      }
+    };
+    for (const v of Object.values(textures)) {
+      if (v && v.isTexture) tuneTex(v);
+      else if (v) for (const t of Object.values(v)) tuneTex(t);
+    }
+    // Release cells that are now out of range right away.
+    streamer.update(state.pos.x, state.pos.z, 0, false);
+  }
+
   function frame(now) {
     const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000));
     lastTime = now;
@@ -684,7 +818,9 @@ async function init() {
     sun.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
     sun.target.position.set(sx, 0, sz);
     sun.target.updateMatrixWorld();
-    if (lowPower) renderer.shadowMap.needsUpdate = frameNo % 2 === 1;
+    if (quality.shadow > 0 && quality.shadowRefresh > 1) {
+      renderer.shadowMap.needsUpdate = frameNo % quality.shadowRefresh === 0;
+    }
 
     updateHud(dt);
     renderer.render(scene, camera);
@@ -695,9 +831,10 @@ async function init() {
       fpsFrames = 0;
       fpsTime = now;
 
-      // Adaptive resolution: if the phone struggles, render fewer pixels; if it
-      // runs freely, raise the resolution again (up to the device pixel ratio cap).
-      if (lowPower) {
+      // Adaptive resolution: if the device struggles, render fewer pixels; if it
+      // runs freely, raise the resolution again (up to the tier's pixel ratio cap).
+      const minDpr = Math.min(quality.floorDpr, quality.maxDpr);
+      if (minDpr < quality.maxDpr) {
         if (fps < 26) {
           lowFpsStreak++;
           highFpsStreak = 0;
@@ -708,12 +845,12 @@ async function init() {
           lowFpsStreak = 0;
           highFpsStreak = 0;
         }
-        if (lowFpsStreak >= 2 && renderScale > MIN_DPR) {
-          renderScale = Math.max(MIN_DPR, renderScale - 0.2);
+        if (lowFpsStreak >= 2 && renderScale > minDpr) {
+          renderScale = Math.max(minDpr, renderScale - 0.2);
           renderer.setPixelRatio(renderScale);
           lowFpsStreak = 0;
-        } else if (highFpsStreak >= 4 && renderScale < MAX_DPR) {
-          renderScale = Math.min(MAX_DPR, renderScale + 0.1);
+        } else if (highFpsStreak >= 4 && renderScale < quality.maxDpr) {
+          renderScale = Math.min(quality.maxDpr, renderScale + 0.1);
           renderer.setPixelRatio(renderScale);
           highFpsStreak = 0;
         }
@@ -764,8 +901,9 @@ async function init() {
         loads: streamer.loads,
         unloads: streamer.unloads,
         pixelRatio: renderer.getPixelRatio(),
-        drawDistance: DRAW_DISTANCE,
-        lowPower,
+        drawDistance: quality.draw,
+        quality: quality.name,
+        lowPower: quality.name !== 'high',
       };
     },
     teleport(x, z, yaw = state.yaw) {
@@ -810,6 +948,44 @@ async function init() {
     renderer,
     player,
   };
+
+  // ---------------------------------------------------------------------------
+  // Graphics quality button + panel
+  // ---------------------------------------------------------------------------
+  const qualityBtn = document.getElementById('qualityBtn');
+  const qualityPanel = document.getElementById('qualityPanel');
+  const qualityNote = document.getElementById('qualityNote');
+  const qualityBtns = [...document.querySelectorAll('.quality-option')];
+  const qualityNotes = {
+    low: 'Fastest. Shorter view, no shadows, lower resolution.',
+    medium: 'Balanced. Smooth on most phones.',
+    high: 'Best look. Full view, sharper shadows, highest resolution.',
+  };
+  function refreshQualityUi() {
+    for (const b of qualityBtns) b.classList.toggle('active', b.dataset.quality === quality.name);
+    qualityNote.textContent = qualityNotes[quality.name];
+  }
+  function setQualityPanelOpen(open) {
+    qualityPanel.classList.toggle('hidden', !open);
+    qualityBtn.classList.toggle('active', open);
+    qualityBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  qualityBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setQualityPanelOpen(qualityPanel.classList.contains('hidden'));
+  });
+  for (const b of qualityBtns) {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const name = b.dataset.quality;
+      if (name === quality.name) return;
+      applyQuality(name);
+      refreshQualityUi();
+      showToast(`Graphics: ${quality.label}`, 1.8);
+    });
+  }
+  refreshQualityUi();
+  applyQuality(quality.name, { persist: false });
 
   updateCamera(0, true);
   renderer.setAnimationLoop(frame);

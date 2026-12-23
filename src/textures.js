@@ -204,9 +204,9 @@ async function loadPbr(loader, file, anisotropy) {
  * Loads the real PBR surface scans from /textures (Poly Haven, CC0) and builds
  * the painted sign textures on the device.
  */
-export async function createTextures(maxAnisotropy = 4) {
+export async function createTextures(maxAnisotropy = 4, anisotropyCap = 8) {
   const loader = new THREE.TextureLoader();
-  const anisotropy = Math.min(8, maxAnisotropy || 1);
+  const anisotropy = Math.max(1, Math.min(anisotropyCap, maxAnisotropy || 1));
   const entries = await Promise.all(
     Object.entries(PBR_SETS).map(async ([key, file]) => [key, await loadPbr(loader, file, anisotropy)])
   );
