@@ -37,8 +37,9 @@
             <div class="eyebrow">PHASE 1 &middot; KARACHI</div>
             <div id="locationName" class="location-name">Karachi</div>
             <div class="meta-row">
-              <span>15:40</span><i></i><span>25&deg;C</span><i></i><span>Clear</span>
+              <span id="clock">15:40</span><i></i><span id="weather">Clear</span><i></i><span id="temp">25&deg;C</span>
             </div>
+            <div id="prayerInfo" class="prayer-info">Next: Asr</div>
           </div>
           <div id="objective" class="objective">
             <span class="objective-dot"></span>
@@ -49,6 +50,15 @@
         <div class="minimap-wrap">
           <canvas id="minimap" width="180" height="180"></canvas>
           <div class="minimap-north">N</div>
+        </div>
+
+        <div class="sound-wrap" id="soundWrap">
+          <button id="soundBtn" class="quality-btn" type="button" aria-label="Sound on or off" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5h3.4L12 5.6v12.8L7.4 14.5H4z" />
+              <path class="wave" d="M15.5 9a4.4 4.4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+            </svg>
+          </button>
         </div>
 
         <div class="quality-wrap" id="qualityWrap">
@@ -71,10 +81,14 @@
 
         <div id="toast" class="toast"></div>
 
+        <button id="actionBtn" class="action-ctx hidden" type="button">DRIVE</button>
+
         <div id="desktopHint" class="desktop-hint">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move
-          <span></span><kbd>Shift</kbd> Run
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move / Drive
+          <span></span><kbd>Shift</kbd> Run / Boost
           <span></span><kbd>Space</kbd> Jump
+          <span></span><kbd>F</kbd> Car / Door
+          <span></span><kbd>H</kbd> Horn
           <span></span><b>Drag</b> Look
         </div>
 

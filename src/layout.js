@@ -76,7 +76,9 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   }
 
   function addWorldCollider(cx, cz, w, d, h = 3, type = 'solid') {
-    colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h, type });
+    const col = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h, type };
+    colliders.push(col);
+    return col;
   }
 
   function getSignMaterial(tex) {
@@ -1619,8 +1621,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     const s = Math.abs(Math.sin(v.rot));
     const cw = c * placed.width + s * placed.depth;
     const cd = s * placed.width + c * placed.depth;
-    addWorldCollider(v.x, v.z, cw + 0.25, cd + 0.25, Math.max(1.35, placed.height), 'vehicle');
-    mapData.vehicles.push({ type: v.type, x: v.x, z: v.z });
+    const col = addWorldCollider(v.x, v.z, cw + 0.25, cd + 0.25, Math.max(1.35, placed.height), 'vehicle');
+    mapData.vehicles.push({ type: v.type, x: v.x, z: v.z, rot: v.rot || 0, scale: v.scale || 1, group: placed.group, width: placed.width, depth: placed.depth, height: placed.height, collider: col });
   }
 
   // --- Street lights, poles, wires, street sign, props ---
@@ -1777,5 +1779,5 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     homeSprite.position.y = 3.05 + Math.sin(time * 2.2) * 0.08;
   }
 
-  return { colliders, mapData, getLocationName, update, streamer, chunks: chunkCount, homeSprite, treeInfo };
+  return { colliders, mapData, getLocationName, update, streamer, chunks: chunkCount, homeSprite, treeInfo, models: worldModels };
 }

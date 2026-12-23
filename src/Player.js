@@ -373,6 +373,13 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
   idle.time = 0;
   mixer.update(0);
 
+  // Straight standing pose (frame 0 of the baked idle) so NPCs built from this
+  // character can share the same look and stand still without an animator.
+  const standPose = {};
+  for (const name of boneNames) {
+    standPose[name] = { q: bones[name].quaternion.clone(), p: bones[name].position.clone() };
+  }
+
   // Soft contact shadow under the feet.
   const blobTex = (() => {
     const c = document.createElement('canvas');
@@ -451,5 +458,9 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
     idleTime: () => idleTime,
     idleClipDuration: IDLE_DURATION,
     clips: gltf.animations.map((a) => a.name),
+    source: model,
+    animations: gltf.animations,
+    standPose,
+    boneNames,
   };
 }

@@ -175,14 +175,15 @@ export class WorldModels {
     }
   }
 
-  /** Adds a parked vehicle from a prepared merged model. */
-  addVehicle({ type, x, z, rot = 0, tint = 0xffffff, desat = 0.85, bright = 1.18, scale = 1 }) {
+  /**
+   * Builds a vehicle group from a prepared merged model without placing it in
+   * the scene, so the same builder serves parked cars and moving traffic.
+   */
+  createVehicleGroup({ type, tint = 0xffffff, desat = 0.85, bright = 1.18, scale = 1 }) {
     const model = this.models[type];
     if (!model) return null;
     const group = new THREE.Group();
     group.name = `vehicle-${type}`;
-    group.position.set(x, 0.012, z);
-    group.rotation.y = rot;
     group.scale.setScalar(scale);
     const bodyOpts = { tint, desat, bright };
     for (const part of model.parts) {
@@ -192,9 +193,23 @@ export class WorldModels {
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+    const [w, h, d] = model.size;
+    return { group, width: w * scale, depth: d * scale, height: h * scale };
+  }
+
+  /** Adds a parked vehicle from a prepared merged model. */
+  addVehicle({ type, x, z, rot = 0, tint = 0xffffff, desat = 0.85, bright = 1.18, scale = 1 }) {
+    const model = this.models[type];
+    if (!model) return null;
+    const made = this.createVehicleGroup({ type, tint, desat, bright, scale });
+    const group = made.group;
+    group.position.set(x, 0.012, z);
+    group.rotation.y = rot;
     this.scene.add(group);
 
-    const [w, h, d] = model.size;
+    const w = made.width / scale;
+    const h = made.height / scale;
+    const d = made.depth / scale;
     const blob = new THREE.Mesh(
       new THREE.PlaneGeometry(w * 1.35 * scale, d * 1.18 * scale),
       new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })
@@ -213,7 +228,7 @@ export class WorldModels {
       });
     }
 
-    return { group, width: w * scale, depth: d * scale, height: h * scale };
+    return { group, width: made.width, depth: made.depth, height: made.height };
   }
 
   addPowerPole(x, z, rot = 0, scale = 1) {

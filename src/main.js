@@ -9,6 +9,10 @@ import { createPlayer } from './Player.js';
 import { Minimap } from './Minimap.js';
 import { Streamer } from './Streamer.js';
 import { KarachiNpcs } from './Npcs.js';
+import { GameAudio } from './Audio.js';
+import { DayNight, formatClock } from './DayNight.js';
+import { VehicleSystem } from './Vehicles.js';
+import { buildInteriors } from './Interiors.js';
 
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loadingText');
@@ -19,6 +23,12 @@ const objectiveText = document.getElementById('objectiveText');
 const toastEl = document.getElementById('toast');
 const desktopHint = document.getElementById('desktopHint');
 const minimapCanvas = document.getElementById('minimap');
+const clockEl = document.getElementById('clock');
+const weatherEl = document.getElementById('weather');
+const tempEl = document.getElementById('temp');
+const prayerInfoEl = document.getElementById('prayerInfo');
+const actionBtn = document.getElementById('actionBtn');
+const soundBtn = document.getElementById('soundBtn');
 
 const params = new URLSearchParams(window.location.search);
 const coarsePointer =
@@ -47,7 +57,7 @@ function qualityTier(name) {
       maxDpr: Math.min(deviceDpr, 1), floorDpr: 0.75,
       draw: 85, fogNear: 34, fogFar: 100, far: 320,
       shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
-      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2, npc: 7,
+      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2, npc: 2,
     };
   }
   if (name === 'high') {
@@ -59,7 +69,7 @@ function qualityTier(name) {
       fogNear: isHandset ? 55 : 150, fogFar: isHandset ? 170 : 800,
       far: isHandset ? 460 : 1800,
       shadow: 2048, shadowRefresh: isHandset ? 2 : 1, skyOct: 4, pbrMaps: true,
-      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 18,
+      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 7,
     };
   }
   return {
@@ -70,8 +80,11 @@ function qualityTier(name) {
     fogNear: isHandset ? 46 : 90, fogFar: isHandset ? 138 : 280,
     far: isHandset ? 380 : 600,
     shadow: 1024, shadowRefresh: 2, skyOct: 3, pbrMaps: true,
-    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4, npc: 12,
+    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4, npc: 4,
   };
+}
+function trafficCountFor(name) {
+  return name === 'low' ? 3 : name === 'medium' ? 4 : 6;
 }
 function initialQuality() {
   const fromUrl = (params.get('quality') || '').toLowerCase();
@@ -157,6 +170,8 @@ async function init() {
       groundColor: { value: new THREE.Color(0xb7a78f) },
       sunColor: { value: new THREE.Color(0xfff2cf) },
       sunDirection: { value: sunDirection },
+      uStars: { value: 0 },
+      uDay: { value: 1 },
       uTime: timeUniform,
     },
     defines: { SKY_OCTAVES: quality.skyOct },
@@ -175,6 +190,8 @@ async function init() {
       uniform vec3 sunColor;
       uniform vec3 sunDirection;
       uniform float uTime;
+      uniform float uStars;
+      uniform float uDay;
       varying vec3 vWorldPosition;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
       float noise(vec2 p) {
@@ -203,7 +220,12 @@ async function init() {
         float cloud = smoothstep(0.53, 0.76, f + detail * 0.2);
         cloud *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.7, 0.98, h) * 0.4);
         vec3 cloudCol = mix(vec3(0.66, 0.72, 0.80), vec3(1.08, 1.05, 1.0), smoothstep(0.2, 0.9, f));
+        cloudCol *= mix(0.16, 1.0, uDay);
         col = mix(col, cloudCol, cloud * 0.88);
+        // stars on a clear night
+        vec2 sp = floor(dir.xz / (abs(dir.y) + 0.35) * 110.0);
+        float star = step(0.9965, hash(sp + 7.3)) * smoothstep(0.02, 0.22, dir.y);
+        col += vec3(0.85, 0.9, 1.0) * star * uStars * (1.0 - cloud * 0.85) * 1.4;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -265,12 +287,25 @@ async function init() {
   scene.add(sun.target);
   const sunOffset = new THREE.Vector3(-42, 64, 36);
 
+  // Soft warm glow that stands in for the street lamps around the player at night.
+  const streetGlow = new THREE.PointLight(0xffd7a0, 0, 32, 1.7);
+  streetGlow.position.set(0, 6, 0);
+  scene.add(streetGlow);
+
   loadingText.textContent = 'Loading Karachi street textures and 3D models...';
   await nextFrame();
 
   const textures = await createTextures(renderer.capabilities.getMaxAnisotropy(), quality.aniso);
   const materials = createMaterials(textures);
   timeUniform.value = 0;
+
+  // Day/night cycle, weather and prayer times for Karachi (?t=18.5 starts at 18:30)
+  const urlT = parseFloat(params.get('t'));
+  const dayNight = new DayNight({
+    skyMat, sun, hemi, scene, renderer, sky, materials,
+    startHour: Number.isFinite(urlT) ? urlT : 15 + 40 / 60,
+    timeScale: params.get('fast') === '1' ? 1 / 6 : 1 / 60,
+  });
 
   // GTA-style streaming: only cells near the player are built and drawn.
   const streamer = new Streamer({
@@ -287,8 +322,33 @@ async function init() {
     createPlayer(scene),
   ]);
   const minimap = new Minimap(minimapCanvas, world.mapData);
-  const npcs = new KarachiNpcs(scene);
+  // NPCs clone the player's own character model (same body, walk cycle and idle pose)
+  const npcs = new KarachiNpcs(scene, {
+    source: player.source,
+    animations: player.animations,
+    standPose: player.standPose,
+  });
   npcs.setMaxActive(quality.npc);
+
+  // Sound (synthesised city, car, walk and weather sounds + device voices)
+  const audio = new GameAudio();
+  npcs.onSpeak = (line, x, z, seed) => {
+    if (dayNight.events.length) return;
+    audio.speakNpc(line, Math.hypot(x - state.pos.x, z - state.pos.z), seed);
+  };
+
+  // Enterable home and Jamia Masjid prayer hall
+  const interiors = buildInteriors(scene, materials, streamer, world.colliders);
+
+  // Traffic and drivable parked cars / rickshaws / bikes
+  const vehicles = new VehicleSystem({
+    scene,
+    models: world.models,
+    roads: world.mapData.roads,
+    colliders: world.colliders,
+    audio,
+    parked: world.mapData.vehicles,
+  });
 
   loadingText.textContent = 'Opening the streets of Karachi...';
   await nextFrame();
@@ -313,9 +373,27 @@ async function init() {
   const CAM_BASE = 4.6;
   streamer.update(state.pos.x, state.pos.z, 0, true);
 
+  // Start audio on the first tap, click or key press; sound button toggles mute
+  const unlockAudio = () => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio);
+  soundBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    audio.unlock();
+    const muted = audio.setMuted(!audio.muted);
+    soundBtn.classList.toggle('muted', muted);
+    soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    showToast(muted ? 'Sound off' : 'Sound on', 1.4);
+  });
+  soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+
   const keys = new Set();
   const input = { jx: 0, jy: 0, runTouch: false };
   let jumpQueued = false;
+  let actionQueued = false;
+  let hornQueued = false;
+  let stepAcc = 0;
   let lookId = null;
   let lastLookX = 0;
   let lastLookY = 0;
@@ -323,7 +401,7 @@ async function init() {
   const MOVE_KEYS = new Set([
     'KeyW', 'KeyA', 'KeyS', 'KeyD',
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'ShiftLeft', 'ShiftRight', 'Space',
+    'ShiftLeft', 'ShiftRight', 'Space', 'KeyF', 'KeyH', 'KeyM',
   ]);
 
   window.addEventListener('keydown', (e) => {
@@ -332,6 +410,9 @@ async function init() {
     if (e.code === 'Space') {
       if (!e.repeat) jumpQueued = true;
     }
+    if (e.code === 'KeyF' && !e.repeat) actionQueued = true;
+    if (e.code === 'KeyH' && !e.repeat) hornQueued = true;
+    if (e.code === 'KeyM' && !e.repeat) soundBtn.click();
     keys.add(e.code);
   });
   window.addEventListener('keyup', (e) => {
@@ -519,8 +600,44 @@ async function init() {
       iy /= mag;
       mag = 1;
     }
-    const strength = mag < 0.1 ? 0 : clamp((mag - 0.1) / 0.8, 0, 1);
     const runHeld = keys.has('ShiftLeft') || keys.has('ShiftRight') || input.runTouch;
+
+    // ---- Driving: steer the car / rickshaw / bike and follow with the camera ----
+    if (vehicles.driving) {
+      const throttle = clamp(-iy, -1, 1);
+      const steer = clamp(ix, -1, 1);
+      const d2 = vehicles.drive(dt, { throttle, steer, boost: runHeld, px: state.pos.x, pz: state.pos.z });
+      if ((jumpQueued || hornQueued) && audio) {
+        audio.horn(d2.isBike ? 0.22 : 0.36);
+      }
+      jumpQueued = false;
+      hornQueued = false;
+      state.pos.x = d2.x;
+      state.pos.z = d2.z;
+      state.y = 0;
+      state.vy = 0;
+      state.grounded = true;
+      state.speed = Math.abs(d2.speed);
+      state.running = runHeld && state.speed > 8;
+      state.facing = d2.heading;
+      // camera swings behind the vehicle
+      const wantYaw = d2.heading + Math.PI;
+      let dyaw = wantYaw - state.yaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      state.yaw += dyaw * Math.min(1, dt * (Math.abs(d2.speed) > 1.5 ? 3.4 : 0.9));
+      state.pitch = clamp(state.pitch, 0.12, 0.42);
+      if (player.root.visible) {
+        player.root.visible = false;
+        player.blob.visible = false;
+      }
+      return;
+    }
+    if (!player.root.visible) {
+      player.root.visible = true;
+      player.blob.visible = true;
+    }
+
+    const strength = mag < 0.1 ? 0 : clamp((mag - 0.1) / 0.8, 0, 1);
     const wantRun = runHeld && strength > 0.15;
     const targetSpeed = strength * (wantRun ? RUN_SPEED : WALK_SPEED);
 
@@ -576,12 +693,24 @@ async function init() {
       grounded: state.grounded,
       vy: state.vy,
     });
+
+    // footsteps on the ground while walking or running
+    if (state.grounded && state.speed > 0.6) {
+      stepAcc += state.speed * dt;
+      if (stepAcc > (state.running ? 2.2 : 1.65)) {
+        stepAcc = 0;
+        audio.footstep(state.running);
+      }
+    } else {
+      stepAcc = 0;
+    }
   }
 
   function updateCamera(dt, snap = false) {
     // GTA-style over-the-shoulder follow camera: close, low and slightly to the right.
+    const drive = vehicles.driving;
     const tx = state.pos.x;
-    const ty = state.y + 1.48;
+    const ty = state.y + (drive ? (drive.isBike ? 1.15 : 1.4) : 1.48);
     const tz = state.pos.z;
     camTarget.x = snap ? tx : damp(camTarget.x, tx, 20, dt);
     camTarget.y = snap ? ty : damp(camTarget.y, ty, 13, dt);
@@ -598,7 +727,7 @@ async function init() {
     const aimX = camTarget.x + rx * shoulder;
     const aimY = camTarget.y + 0.08;
     const aimZ = camTarget.z + rz * shoulder;
-    const desired = CAM_BASE + (state.running ? 0.45 : 0) + clamp(state.speed * 0.02, 0, 0.15);
+    const desired = CAM_BASE + (drive ? drive.spec.cam : (state.running ? 0.45 : 0)) + clamp(state.speed * 0.02, 0, 0.3);
 
     // pull the camera in when a building, wall or parked vehicle would block the view
     let allowed = desired;
@@ -609,6 +738,7 @@ async function init() {
       const pz = aimZ + oz * d;
       let hit = false;
       for (const c of world.colliders) {
+        if (drive && c === drive.collider) continue;
         if (px > c.minX - 0.25 && px < c.maxX + 0.25 && pz > c.minZ - 0.25 && pz < c.maxZ + 0.25 && py < c.h + 0.2) {
           hit = true;
           break;
@@ -629,7 +759,7 @@ async function init() {
     );
     camera.lookAt(aimX, aimY, aimZ);
 
-    const targetFov = state.baseFov + (state.running ? 3 : 0);
+    const targetFov = state.baseFov + (drive ? clamp((state.speed - 6) * 0.5, 0, 8) : (state.running ? 3 : 0));
     if (Math.abs(camera.fov - targetFov) > 0.02) {
       camera.fov = damp(camera.fov, targetFov, 4, dt);
       camera.updateProjectionMatrix();
@@ -657,11 +787,96 @@ async function init() {
     toastTimer = duration;
   }
 
+  function currentLocation(x, z) {
+    return interiors.locate(x, z) || world.getLocationName(x, z);
+  }
+
+  function teleportPlayer(x, z, yaw) {
+    state.pos.set(x, 0, z);
+    state.y = 0;
+    state.vy = 0;
+    state.grounded = true;
+    state.speed = 0;
+    state.yaw = yaw;
+    state.facing = yaw + Math.PI;
+    state.pitch = 0.2;
+    camTarget.set(x, 1.48, z);
+    state.camDist = CAM_BASE;
+    updateCamera(0, true);
+    streamer.update(x, z, 0, true);
+  }
+
+  // One context button (and the F key) drives cars, enters buildings and exits.
+  let currentAction = null;
+  function refreshAction() {
+    let act = null;
+    if (vehicles.driving) {
+      act = { type: 'exit', label: 'EXIT ' + (vehicles.driving.isBike ? 'BIKE' : 'VEHICLE') };
+    } else {
+      const tr = interiors.nearestTrigger(state.pos.x, state.pos.z, 2.9);
+      const pk = vehicles.nearestParked(state.pos.x, state.pos.z, 3.6);
+      const dTr = tr ? Math.hypot(tr.x - state.pos.x, tr.z - state.pos.z) : 99;
+      const dPk = pk ? Math.hypot(pk.group.position.x - state.pos.x, pk.group.position.z - state.pos.z) : 99;
+      if (tr && dTr <= dPk) act = { type: 'enter', label: tr.label, trigger: tr };
+      else if (pk) act = { type: 'drive', label: pk.type === 'motorcycle' || pk.type === 'moped' ? 'RIDE BIKE' : 'DRIVE', parked: pk };
+    }
+    currentAction = act;
+    if (act) {
+      if (actionBtn.textContent !== act.label) actionBtn.textContent = act.label;
+      actionBtn.classList.remove('hidden');
+    } else {
+      actionBtn.classList.add('hidden');
+    }
+  }
+
+  function doAction() {
+    const act = currentAction;
+    if (!act) return;
+    if (act.type === 'exit') {
+      const spot = vehicles.exit();
+      if (spot) {
+        state.pos.set(spot.x, 0, spot.z);
+        state.facing = spot.heading;
+        state.yaw = spot.heading + Math.PI;
+        camTarget.set(spot.x, 1.48, spot.z);
+        state.camDist = CAM_BASE;
+        updateCamera(0, true);
+        streamer.update(spot.x, spot.z, 0, true);
+      }
+      currentAction = null;
+      actionBtn.classList.add('hidden');
+      return;
+    }
+    if (act.type === 'drive') {
+      const d = vehicles.enter(act.parked);
+      if (!d) return;
+      state.pos.set(d.x, 0, d.z);
+      state.yaw = d.heading + Math.PI;
+      state.pitch = 0.24;
+      state.camDist = CAM_BASE + d.spec.cam;
+      updateCamera(0, true);
+      vehicles.setHeadlights(dayNight.nightF > 0.45);
+      showToast(`Driving: ${act.parked.type}`, 1.8);
+      return;
+    }
+    if (act.type === 'enter') {
+      const tr = act.trigger;
+      audio.door();
+      teleportPlayer(tr.tx, tr.tz, tr.yaw);
+      showToast(tr.id.startsWith('home') ? 'Home, Burns Road' : 'Jamia Masjid, prayer hall', 2.0);
+    }
+  }
+  actionBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    doAction();
+  });
+  actionBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+
   function updateHud(dt) {
     locTimer -= dt;
     if (locTimer <= 0) {
       locTimer = 0.25;
-      const name = world.getLocationName(state.pos.x, state.pos.z);
+      const name = currentLocation(state.pos.x, state.pos.z);
       if (name !== lastLocation) {
         lastLocation = name;
         locationEl.textContent = name;
@@ -670,6 +885,15 @@ async function init() {
           visited.add(name);
           showToast(`Discovered: ${name}`);
         }
+      }
+      // clock, weather, temperature and the next prayer time
+      if (clockEl) clockEl.textContent = dayNight.clock;
+      if (weatherEl && weatherEl.textContent !== dayNight.weather.name) weatherEl.textContent = dayNight.weather.name;
+      if (tempEl) tempEl.textContent = `${dayNight.temp}\u00b0C`;
+      if (prayerInfoEl) {
+        const np = dayNight.nextPrayer();
+        const text = `Next: ${np.name} ${formatClock(np.hour)}`;
+        if (prayerInfoEl.textContent !== text) prayerInfoEl.textContent = text;
       }
     }
     if (toastTimer > 0) {
@@ -689,6 +913,12 @@ async function init() {
       }
     }
     if (elapsed > 13) desktopHint.classList.add('fade');
+
+    if (actionQueued) {
+      actionQueued = false;
+      doAction();
+    }
+    refreshAction();
 
     if (frameNo % quality.minimapEvery === 0) minimap.draw(state.pos.x, state.pos.z, state.facing, npcs.getDots());
   }
@@ -788,6 +1018,10 @@ async function init() {
     }
     // How many local people are drawn and animated.
     npcs.setMaxActive(quality.npc);
+    // Day/night fog range and the number of moving traffic vehicles.
+    dayNight.setQuality(quality);
+    dayNight.refresh();
+    vehicles.setTrafficCount(trafficCountFor(quality.name));
     // Normal and roughness maps, plus texture filtering.
     for (const m of Object.values(materials)) tuneMaterial(m, quality.pbrMaps, shadowChanged);
     scene.traverse((o) => {
@@ -815,6 +1049,8 @@ async function init() {
     elapsed += dt;
     frameNo++;
 
+    // clock, sun, sky, weather and prayer times
+    dayNight.update(dt);
     updatePlayer(dt);
     updateCamera(dt);
     // keep the sky dome centred on the camera so it is never clipped by the far plane
@@ -822,14 +1058,35 @@ async function init() {
     timeUniform.value = elapsed;
     world.update(elapsed);
     // local people walk, work and talk in Urdu while the player is near them
+    // indoors the city is unloaded, so more of the jamaat / family can be shown
+    const insideNow = interiors.locate(state.pos.x, state.pos.z);
+    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 12 : quality.name === 'medium' ? 8 : 5) : quality.npc;
+    if (npcs.maxActive !== npcCap) npcs.setMaxActive(npcCap);
+    npcs.setActiveRadius(insideNow ? (insideNow.startsWith('Home') ? 9 : 11) : 68);
     npcs.update(dt, elapsed, state.pos.x, state.pos.z);
+    // moving traffic keeps to the left and slows down for the player
+    vehicles.updateTraffic(dt, state.pos.x, state.pos.z, !!vehicles.driving, state.pos.x, state.pos.z);
+    vehicles.setTrafficCount(trafficCountFor(quality.name));
+    vehicles.setHeadlights(!!vehicles.driving && dayNight.nightF > 0.45);
     // stream cells in as the player moves, and release cells left far behind
     streamer.update(state.pos.x, state.pos.z, dt, false);
 
-    // keep the shadow frustum centred on the player; snap to reduce shimmer
+    // Azan at the five prayer times
+    for (const ev of dayNight.events) {
+      if (ev.type !== 'azan') continue;
+      audio.azan(ev.prayer);
+      const ur = { Fajr: 'الفجر', Zuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' }[ev.prayer] || '';
+      showToast(`Azan-e-${ev.prayer} ${ur}`, 5);
+    }
+    dayNight.events.length = 0;
+
+    // keep the sun/moon shadow frustum centred on the player; snap to reduce shimmer
     const sx = Math.round(state.pos.x / 4) * 4;
     const sz = Math.round(state.pos.z / 4) * 4;
-    sun.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
+    const sdir = dayNight.sunDir;
+    sun.position.set(sx + sdir.x * 78, 6 + sdir.y * 78, sz + sdir.z * 78);
+    streetGlow.position.set(state.pos.x, 6.2, state.pos.z);
+    streetGlow.intensity = 70 * dayNight.nightF;
     sun.target.position.set(sx, 0, sz);
     sun.target.updateMatrixWorld();
     if (quality.shadow > 0 && quality.shadowRefresh > 1) {
@@ -846,6 +1103,15 @@ async function init() {
       fps = (fpsFrames * 1000) / (now - fpsTime);
       fpsFrames = 0;
       fpsTime = now;
+
+      // city / weather / engine ambience follows the scene
+      audio.updateAmbient({
+        traffic: 0.35 + Math.min(0.5, vehicles.trafficVisible * 0.09),
+        cloud: dayNight.weather.cloud,
+        wind: dayNight.weather.wind,
+        rain: dayNight.weather.rain,
+        speed: clamp(state.speed / 20, 0, 1),
+      });
 
       // Adaptive resolution: if the device struggles, render fewer pixels; if it
       // runs freely, raise the resolution again (up to the tier's pixel ratio cap).
@@ -890,7 +1156,7 @@ async function init() {
     if (!started) {
       started = true;
       startedAt = now;
-      lastLocation = world.getLocationName(state.pos.x, state.pos.z);
+      lastLocation = currentLocation(state.pos.x, state.pos.z);
       locationEl.textContent = lastLocation;
       loadingEl.classList.add('done');
       hudEl.classList.remove('hidden');
@@ -913,7 +1179,7 @@ async function init() {
         yaw: state.yaw,
         pitch: state.pitch,
         camDist: state.camDist,
-        location: world.getLocationName(state.pos.x, state.pos.z),
+        location: currentLocation(state.pos.x, state.pos.z),
         fps: Math.round(fps),
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
@@ -939,19 +1205,62 @@ async function init() {
         autoQuality: autoStepNote || null,
         npcs: npcs.getStats(),
         landmarks: world.mapData.landmarks.map((l) => l.name),
+        clock: dayNight.clock,
+        tod: dayNight.tod,
+        day: dayNight.day,
+        weather: dayNight.weather.name,
+        temp: dayNight.temp,
+        night: Math.round(dayNight.nightF * 100) / 100,
+        prayerTimes: Object.fromEntries(Object.entries(dayNight.prayers).map(([k, v]) => [k, formatClock(v)])),
+        nextPrayer: dayNight.nextPrayer(),
+        driving: vehicles.driving ? { type: vehicles.driving.type, isBike: vehicles.driving.isBike, speed: Math.round(vehicles.driving.speed * 10) / 10 } : null,
+        trafficVisible: vehicles.trafficVisible,
+        trafficSlots: vehicles.traffic.length,
+        interior: interiors.locate(state.pos.x, state.pos.z),
+        action: currentAction ? { type: currentAction.type, label: currentAction.label } : null,
+        audioStarted: audio.started,
+        muted: audio.muted,
+        speech: audio.speechOK,
+        speechVoices: { urdu: !!audio.urduVoice, hindi: !!audio.hindiVoice, arabic: !!audio.arabicVoice },
       };
     },
     teleport(x, z, yaw = state.yaw) {
-      state.pos.set(x, 0, z);
-      state.y = 0;
-      state.vy = 0;
-      state.grounded = true;
-      state.speed = 0;
-      state.yaw = yaw;
-      camTarget.set(x, 1.48, z);
-      state.camDist = CAM_BASE;
-      updateCamera(0, true);
-      streamer.update(x, z, 0, true);
+      if (vehicles.driving) vehicles.exit();
+      teleportPlayer(x, z, yaw);
+    },
+    setTime(h) {
+      dayNight.setTime(h);
+      return { clock: dayNight.clock, night: dayNight.nightF, weather: dayNight.weather.name };
+    },
+    triggerAzan(prayer = 'Zuhr') {
+      audio.azan(prayer);
+      showToast(`Azan-e-${prayer}`, 5);
+    },
+    action() {
+      refreshAction();
+      doAction();
+      return this.getState();
+    },
+    driveInput(throttle = 0, steer = 0, seconds = 1, boost = false) {
+      let left = seconds;
+      while (left > 1e-6) {
+        const dt = Math.min(1 / 60, left);
+        const d2 = vehicles.drive(dt, { throttle, steer, boost, px: state.pos.x, pz: state.pos.z });
+        if (!d2) break;
+        state.pos.x = d2.x;
+        state.pos.z = d2.z;
+        state.yaw = d2.heading + Math.PI;
+        updateCamera(dt);
+        left -= dt;
+      }
+      return this.getState();
+    },
+    enterVehicle() {
+      const pk = vehicles.nearestParked(state.pos.x, state.pos.z, 6);
+      if (!pk) return { ok: false };
+      const d = vehicles.enter(pk);
+      if (d) { state.pos.set(d.x, 0, d.z); state.yaw = d.heading + Math.PI; updateCamera(0, true); }
+      return { ok: !!d, type: pk.type };
     },
     setView(yaw, pitch) {
       state.yaw = yaw;
@@ -983,6 +1292,10 @@ async function init() {
     renderer,
     player,
     npcs,
+    audio,
+    dayNight,
+    vehicles,
+    interiors,
   };
 
   // ---------------------------------------------------------------------------

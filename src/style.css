@@ -125,6 +125,49 @@ body,
   pointer-events: none;
 }
 
+/* ---------- Sound toggle ---------- */
+.sound-wrap {
+  position: absolute;
+  top: calc(12px + var(--safe-t));
+  right: calc(12px + var(--safe-r) + clamp(112px, 21vh, 172px) + 60px);
+  pointer-events: auto;
+}
+.sound-wrap .quality-btn svg path:first-child { fill: currentColor; stroke-width: 1.4; }
+.sound-wrap .quality-btn.muted .wave { display: none; }
+.sound-wrap .quality-btn.muted { color: #b7a58c; }
+
+.prayer-info {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #f2c77e;
+}
+
+/* ---------- Context action (DRIVE / ENTER HOME / ENTER MASJID / EXIT) ---------- */
+.action-ctx {
+  position: absolute;
+  right: calc(24px + var(--safe-r));
+  bottom: calc(136px + var(--safe-b));
+  padding: 12px 22px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 240, 214, 0.5);
+  background: linear-gradient(145deg, rgba(245, 196, 104, 0.96), rgba(196, 132, 36, 0.96));
+  color: #241708;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.action-ctx.hidden { display: none; }
+.action-ctx:active { transform: scale(0.95); filter: brightness(1.1); }
+
 /* ---------- Graphics quality ---------- */
 .quality-wrap {
   position: absolute;
@@ -527,6 +570,8 @@ body.touch .desktop-hint {
   .quality-btn { width: 36px; height: 36px; }
   .quality-btn svg { width: 18px; height: 18px; }
   .quality-panel { width: 216px; padding: 10px; }
+  .sound-wrap { right: calc(12px + var(--safe-r) + clamp(112px, 21vh, 172px) + 52px); }
+  .action-ctx { bottom: calc(104px + var(--safe-b)); padding: 10px 18px; font-size: 12px; }
 }
 
 @media (max-width: 600px) {

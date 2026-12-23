@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { mulberry32 } from './textures.js';
 
 /**
@@ -89,6 +90,14 @@ const TALKS = {
     { ur: 'یہ مال بالکل نیا ہے، قیمت پکی!', ro: 'Yeh maal bilkul naya hai, qeemat pakki!' },
     { ur: 'چلو دو سو میں دے دو، اللہ کا واسطہ!', ro: 'Chalo do sau mein de do, Allah ka wasta!' },
   ],
+  family: [
+    { ur: 'امی، آج کھانے میں کیا بنایا ہے؟', ro: 'Ammi, aaj khane mein kya banaya hai?' },
+    { ur: 'آج بریانی بنی ہے، ہاتھ دھو کے آؤ!', ro: 'Aaj biryani bani hai, haath dho ke aao!' },
+    { ur: 'بھائی، باہر ٹریفک بہت ہے، جلد گھر آنا!', ro: 'Bhai, bahar traffic bohat hai, jaldi ghar aana!' },
+    { ur: 'ابو، مغرب کی اذان ہونے والی ہے، چائے پلا دو!', ro: 'Abbu, Maghrib ki azan hone wali hai, chai pila do!' },
+    { ur: 'امی، میں نماز کے لیے مسجد جا رہا ہوں۔', ro: 'Ammi, main namaz ke liye masjid ja raha hoon.' },
+    { ur: 'جاؤ بیٹا، اللہ حافظ!', ro: 'Jao beta, Allah Hafiz!' },
+  ],
 };
 
 const SOLO = {
@@ -140,6 +149,18 @@ const SOLO = {
   namaz: [
     { ur: 'اللہ کے حضور سر جھکا دو۔', ro: 'Allah ke huzoor sar jhuka do.' },
     { ur: 'نماز کا وقت ہو گیا ہے۔', ro: 'Namaz ka waqt ho gaya hai.' },
+    { ur: 'صف سیدھی کرو بھائی!', ro: 'Saf seedhi karo bhai!' },
+  ],
+  imam: [
+    { ur: 'اللہ اکبر! نماز کے لیے آ جائیں۔', ro: 'Allahu Akbar! Namaz ke liye aa jayen.' },
+    { ur: 'صف سیدھی کریں، کندھے سے کندھا ملا لیں۔', ro: 'Saf seedhi karein, kandhe se kandha mila lein.' },
+    { ur: 'آؤ بھائی، جماعت کا ثواب زیادہ ہے۔', ro: 'Aao bhai, jamaat ka sawab zyada hai.' },
+  ],
+  family: [
+    { ur: 'گھر میں سب خیریت سے ہیں، الحمدللہ!', ro: 'Ghar mein sab khairiyat se hain, Alhamdulillah!' },
+    { ur: 'چائے پینے آ جاؤ، گرم گرم ہے!', ro: 'Chai peene aa jao, garam garam hai!' },
+    { ur: 'باہر بارش ہو رہی ہے، چھتری لے جانا!', ro: 'Bahar barish ho rahi hai, chhatri le jana!' },
+    { ur: 'آج جمعہ ہے، مسجد جلدی جاؤں گا۔', ro: 'Aaj Jumma hai, masjid jaldi jaunga.' },
   ],
   shopkeeper: [
     { ur: 'آئیے بھائی، کیا چاہیے؟', ro: 'Aaiye bhai, kya chahiye?' },
@@ -642,25 +663,99 @@ const ROLES = [
   { role: 'kite', outfit: 'kameez', x: 163.4, z: 46.0, face: PI / 2, seed: 126, say: 'kite', kid: true },
   { role: 'selfie', outfit: 'pants', x: 165.2, z: 54.4, face: PI, seed: 127, prop: 'selfie', say: 'selfie' },
   { role: 'eat', outfit: 'kameez', x: 160.4, z: 8.6, face: 0.6, seed: 128, prop: 'plate', say: 'eat' },
-  // ---- Jamia Masjid courtyard ----
-  { role: 'namaz', outfit: 'elder', x: -88.6, z: 35.4, face: PI, seed: 129 },
-  { role: 'namaz', outfit: 'kameez', x: -83.2, z: 35.4, face: PI, seed: 130 },
+  // ---- Jamia Masjid courtyard: imam + jamaat with visible names ----
+  { role: 'imam', outfit: 'elder', x: -85.5, z: 32.4, face: PI, seed: 129, name: 'Imam Maulana Abdul Rahman', say: 'imam' },
+  { role: 'namaz', outfit: 'kameez', x: -88.6, z: 35.4, face: PI, seed: 130, name: 'Bilal Ahmed' },
   // ---- Habib Bank Plaza / Shahrah-e-Faisal ----
   { role: 'chat', script: 'plaza', partner: 32, outfit: 'pants', x: 104.6, z: -48.4, face: 0.3, seed: 131 },
   { role: 'chat', script: 'plaza', partner: 31, outfit: 'kameez', x: 105.4, z: -49.1, face: PI + 0.3, seed: 132 },
   { role: 'caller', say: 'rickshaw', outfit: 'pants', x: 103.2, z: -43.4, face: PI, seed: 133 },
   // ---- Korangi Industrial Area (factory gate) ----
   { role: 'cleaner', outfit: 'worker', x: 92.6, z: -113.4, face: PI, seed: 134, prop: 'broom' },
+  // ---- Jamia Masjid courtyard jamaat, rows behind the imam (indices 34-41) ----
+  { role: 'namaz', outfit: 'kameez', x: -85.5, z: 35.4, face: PI, seed: 135, name: 'Usman Ghani', say: 'namaz' },
+  { role: 'namaz', outfit: 'pants', x: -82.4, z: 35.4, face: PI, seed: 136, name: 'Hamza Sheikh' },
+  { role: 'namaz', outfit: 'elder', x: -88.6, z: 38.0, face: PI, seed: 137, name: 'Zaid Khan' },
+  { role: 'namaz', outfit: 'kameez', x: -85.5, z: 38.0, face: PI, seed: 138, name: 'Faisal Memon' },
+  { role: 'namaz', outfit: 'pants', x: -82.4, z: 38.0, face: PI, seed: 139, name: 'Imran Qureshi' },
+  { role: 'namaz', outfit: 'kameez', x: -88.6, z: 40.6, face: PI, seed: 140, name: 'Salman Baig' },
+  { role: 'namaz', outfit: 'feminine', x: -85.5, z: 40.6, face: PI, seed: 141, name: 'Kashif Ali' },
+  { role: 'namaz', outfit: 'pants', x: -82.4, z: 40.6, face: PI, seed: 142, name: 'Tariq Jameel', say: 'namaz' },
+  // ---- Home interior: the family (indices 42-45) at HOME_IN (500, 600) ----
+  { role: 'chat', script: 'family', partner: 43, outfit: 'feminine', x: 502.6, z: 600.4, face: -PI / 2, seed: 201, name: 'Ammi' },
+  { role: 'chat', script: 'family', partner: 42, outfit: 'elder', x: 501.6, z: 601.0, face: PI / 2, seed: 202, name: 'Abbu' },
+  { role: 'chat', script: 'family', partner: 45, outfit: 'pants', x: 497.6, z: 598.6, face: 0.2, seed: 203, name: 'Bhai' },
+  { role: 'chat', script: 'family', partner: 44, outfit: 'feminine', x: 496.8, z: 599.2, face: PI + 0.2, seed: 204, name: 'Behna', kid: true },
+  // ---- Jamia Masjid prayer hall: imam + jamaat (indices 46-55) at MASJID_IN (560, 600) ----
+  { role: 'imam', outfit: 'elder', x: 554.6, z: 600.0, face: -PI / 2, seed: 211, name: 'Imam Qari Abdul Basit', say: 'imam' },
+  { role: 'namaz', outfit: 'kameez', x: 557.6, z: 597.8, face: -PI / 2, seed: 212, name: 'Abdullah', say: 'namaz' },
+  { role: 'namaz', outfit: 'pants', x: 557.6, z: 600.0, face: -PI / 2, seed: 213, name: 'Rehan' },
+  { role: 'namaz', outfit: 'kameez', x: 557.6, z: 602.2, face: -PI / 2, seed: 214, name: 'Waqas' },
+  { role: 'namaz', outfit: 'pants', x: 560.0, z: 597.8, face: -PI / 2, seed: 215, name: 'Shoaib' },
+  { role: 'namaz', outfit: 'elder', x: 560.0, z: 600.0, face: -PI / 2, seed: 216, name: 'Junaid' },
+  { role: 'namaz', outfit: 'kameez', x: 560.0, z: 602.2, face: -PI / 2, seed: 217, name: 'Adnan' },
+  { role: 'namaz', outfit: 'pants', x: 562.4, z: 597.8, face: -PI / 2, seed: 218, name: 'Farhan' },
+  { role: 'namaz', outfit: 'kameez', x: 562.4, z: 600.0, face: -PI / 2, seed: 219, name: 'Saad' },
+  { role: 'namaz', outfit: 'pants', x: 562.4, z: 602.2, face: -PI / 2, seed: 220, name: 'Ayan' },
+];
+
+// ---------------------------------------------------------------------------
+// Name tags (always visible over named people: jamaat, imam, family)
+// ---------------------------------------------------------------------------
+const NAME_FONT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+
+function makeNameSprite(name) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  roundRect(ctx, 6, 10, 500, 74, 32);
+  ctx.fillStyle = 'rgba(14, 22, 18, 0.84)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(242, 208, 138, 0.95)';
+  ctx.stroke();
+  let size = 42;
+  while (size > 20) {
+    ctx.font = `700 ${size}px ${NAME_FONT}`;
+    if (ctx.measureText(name).width <= 448) break;
+    size -= 2;
+  }
+  ctx.fillStyle = '#ffe9b8';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 256, 48);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  const sp = new THREE.Sprite(mat);
+  const w = Math.min(2.3, Math.max(0.9, 0.72 + name.length * 0.052));
+  sp.scale.set(w, w * (96 / 512), 1);
+  sp.renderOrder = 29;
+  sp.visible = false;
+  return sp;
+}
+
+// Soft tints so every NPC built from the player character has its own look.
+const CHARACTER_TINTS = [
+  0xffffff, 0xf3e3cf, 0xdfe9f5, 0xf6d9d0, 0xe2efdc, 0xf0e2c0,
+  0xd9e4ee, 0xf9efdc, 0xe8d8ea, 0xd5e8e2, 0xf7e8e8, 0xe9e2d2,
 ];
 
 // ---------------------------------------------------------------------------
 // NPC manager
 // ---------------------------------------------------------------------------
 const _dummy = new THREE.Object3D();
+const _ce = new THREE.Euler();
+const _cq = new THREE.Quaternion();
 
 export class KarachiNpcs {
-  constructor(scene) {
+  constructor(scene, character = null) {
     this.scene = scene;
+    this.character = null;
+    this.onSpeak = null;
+    this.nameTags = [];
     this.maxActive = 12;
     this.activeRadius = 68;
     this.npcs = [];
@@ -704,6 +799,7 @@ export class KarachiNpcs {
       document.fonts.load(`400 40px "Noto Nastaliq Urdu"`, 'کراچی').catch(() => {});
     }
 
+    if (character && character.source) this.setCharacter(character);
     for (let i = 0; i < ROLES.length; i++) this.addRoleNpc(ROLES[i], i);
     for (let i = 0; i < WALKERS.length; i++) this.addWalker(WALKERS[i], i);
 
@@ -715,7 +811,70 @@ export class KarachiNpcs {
     this.stats.total = this.npcs.length;
   }
 
+  /**
+   * Switches NPC bodies to clones of the player's own character model, with the
+   * same walk animation and standing pose. Falls back to the simple humanoids
+   * if the model is missing.
+   */
+  setCharacter({ source, animations, standPose }) {
+    if (!source || !standPose) return;
+    const walkClip = (animations || []).find((a) => /walk/i.test(a.name)) || (animations || [])[0] || null;
+    this.character = { source, standPose, walkClip };
+  }
+
+  _createCharacterMeshes(cfg, seed) {
+    const rng = mulberry32(seed * 31 + 7);
+    const group = new THREE.Group();
+    group.name = `npc-${cfg.role}`;
+    const rig = cloneSkeleton(this.character.source);
+    const tint = CHARACTER_TINTS[Math.floor(rng() * CHARACTER_TINTS.length)];
+    let baseMat = null;
+    rig.traverse((o) => {
+      if (!o.isMesh && !o.isSkinnedMesh) return;
+      // The 66k-triangle character mesh would double the scene triangles in
+      // the shadow pass; a soft contact blob under each person is used instead.
+      o.castShadow = false;
+      o.receiveShadow = true;
+      o.frustumCulled = false;
+      if (!baseMat) {
+        baseMat = Array.isArray(o.material) ? o.material[0].clone() : o.material.clone();
+        baseMat.color.set(tint);
+        baseMat.envMapIntensity = 0.55;
+        baseMat.needsUpdate = true;
+      }
+      o.material = baseMat;
+    });
+    const bones = {};
+    rig.traverse((o) => {
+      if (o.isBone) bones[o.name] = o;
+    });
+    group.add(rig);
+    const pose = this.character.standPose;
+    const applyStand = () => {
+      for (const name in pose) {
+        const b = bones[name];
+        if (!b) continue;
+        b.quaternion.copy(pose[name].q);
+        b.position.copy(pose[name].p);
+      }
+    };
+    applyStand();
+    const scale = cfg.kid ? 0.68 : cfg.outfit === 'feminine' ? 0.93 : 0.98;
+    group.scale.setScalar(scale);
+    this.scene.add(group);
+    return {
+      group, rig, bones, baseMat, applyStand, mixer: null, walkAction: null,
+      hips: bones.Hips || null, torso: bones.Spine || null,
+      armL: bones.LeftArm || null, armR: bones.RightArm || null,
+      legL: bones.LeftUpLeg || null, legR: bones.RightUpLeg || null,
+      prop: null, scale, character: true,
+      headY: 1.70 * scale,
+      spriteScale: cfg.kid ? 1.85 : 2.5,
+    };
+  }
+
   _createMeshes(cfg, seed, armsAttached) {
+    if (this.character) return this._createCharacterMeshes(cfg, seed);
     const geo = buildHumanoid(seed, cfg.outfit, armsAttached);
     const group = new THREE.Group();
     group.name = `npc-${cfg.role}`;
@@ -804,6 +963,12 @@ export class KarachiNpcs {
       this.scene.add(kite);
       npc.kite = kite;
     }
+    if (cfg.name) {
+      const sp = makeNameSprite(cfg.name);
+      this.scene.add(sp);
+      npc.nameTag = sp;
+      this.nameTags.push({ sprite: sp, npc });
+    }
     this.npcs.push(npc);
     return npc;
   }
@@ -843,6 +1008,13 @@ export class KarachiNpcs {
     this.activationTimer = 0;
   }
 
+  /** Indoors the radius is small so only the people in that room are active. */
+  setActiveRadius(r) {
+    if (this.activeRadius === r) return;
+    this.activeRadius = r;
+    this.activationTimer = 0;
+  }
+
   _activate(px, pz) {
     const R = this.activeRadius;
     for (const n of this.npcs) {
@@ -863,7 +1035,8 @@ export class KarachiNpcs {
         n.active = on;
         n.group.visible = on;
         if (n.kite) n.kite.visible = on;
-        if (!on) {
+        if (n.nameTag) n.nameTag.visible = on;
+        if (!on && !n.character) {
           n.talking = false;
           n.gesture = 0;
           if (n.armL) n.armL.rotation.set(0, 0, 0);
@@ -876,7 +1049,11 @@ export class KarachiNpcs {
   }
 
   _say(npc, line, duration) {
-    return this.bubbles.say(npc, line, duration);
+    const shown = this.bubbles.say(npc, line, duration);
+    if (shown && this.onSpeak) {
+      try { this.onSpeak(line, npc.x, npc.z, npc.seed); } catch { /* voice is optional */ }
+    }
+    return shown;
   }
 
   _soloLine(npc, poolKey) {
@@ -944,7 +1121,244 @@ export class KarachiNpcs {
     }
   }
 
+  _turn(bones, name, x, y, z) {
+    const bone = bones[name];
+    if (!bone) return;
+    _ce.set(x, y, z, 'YXZ');
+    _cq.setFromEuler(_ce);
+    bone.quaternion.multiply(_cq);
+  }
+
+  /** Walk cycle for NPCs built from the player character model. */
+  _walkUpdateCharacter(npc, dt) {
+    const w = npc.walk;
+    npc.walkT += dt * npc.walkSpeed * npc.walkDir;
+    let pos = npc.walkStart + npc.walkT;
+    if (pos > w.max) { npc.walkT -= (pos - w.max) * 2; npc.walkDir = -1; }
+    else if (pos < w.min) { npc.walkT += (w.min - pos) * 2; npc.walkDir = 1; }
+    pos = npc.walkStart + npc.walkT;
+    if (npc.walkAxis === 'x') npc.x = pos; else npc.z = pos;
+    const dir = npc.walkDir;
+    if (npc.walkAxis === 'x') npc.heading = dir >= 0 ? PI / 2 : -PI / 2;
+    else npc.heading = dir >= 0 ? 0 : PI;
+    npc.group.position.set(npc.x, 0, npc.z);
+    npc.group.rotation.y = npc.heading;
+    npc.moving = true;
+    if (!npc.mixer) {
+      const clip = this.character.walkClip;
+      if (clip) {
+        npc.mixer = new THREE.AnimationMixer(npc.rig);
+        npc.walkAction = npc.mixer.clipAction(clip);
+        npc.walkAction.play();
+      }
+    }
+    if (npc.mixer) {
+      npc.walkAction.timeScale = Math.max(0.55, npc.walkSpeed / 1.45);
+      npc.mixer.update(dt);
+    } else {
+      npc.applyStand();
+      npc.phase += dt * npc.walkSpeed * 5.6;
+      const sw = Math.sin(npc.phase);
+      this._turn(npc.bones, 'LeftUpLeg', sw * 0.5, 0, 0);
+      this._turn(npc.bones, 'RightUpLeg', -sw * 0.5, 0, 0);
+      this._turn(npc.bones, 'Hips', 0.04, 0, sw * 0.03);
+    }
+  }
+
+  /** Standing roles for NPCs built from the player character model. */
+  _roleUpdateCharacter(npc, dt) {
+    const t = this.time;
+    const sd = npc.seed;
+    const b = npc.bones;
+    npc.applyStand();
+    const breathe = Math.sin(t * 1.3 + sd) * 0.018;
+    let bodyYaw = 0;
+    let pitch = 0;
+    let roll = Math.sin(t * 0.9 + sd) * 0.02;
+    let armRx = 0, armRz = 0, armLx = 0, armLz = 0, foreRx = 0, foreLx = 0;
+    let headYaw = Math.sin(t * 0.7 + sd) * 0.14;
+    let headPitch = Math.sin(t * 1.1 + sd * 0.7) * 0.02;
+
+    npc.gesture = Math.max(0, npc.gesture - dt * 1.35);
+    if (npc.gesture > 0) {
+      const g = Math.sin(Math.min(1, npc.gesture) * PI);
+      armRx -= g * 0.9;
+      armRz -= g * 0.2;
+      foreRx -= g * 0.5;
+    }
+
+    switch (npc.role) {
+      case 'chat': {
+        const other = npc.partner != null ? this.npcs[npc.partner] : null;
+        if (other) {
+          const want = Math.atan2(other.x - npc.x, other.z - npc.z);
+          let d = want - npc.heading;
+          d = Math.atan2(Math.sin(d), Math.cos(d));
+          npc.heading += d * Math.min(1, dt * 6);
+          npc.group.rotation.y = npc.heading;
+        }
+        headYaw = Math.sin(t * 1.5 + sd) * 0.16 + (npc.talking ? Math.sin(t * 9) * 0.05 : 0);
+        armRx = -0.08 + Math.sin(t * 1.4 + sd) * 0.08;
+        foreRx = -0.15;
+        break;
+      }
+      case 'chaiwala': {
+        const sip = Math.max(0, Math.sin(t * 0.55 + sd)) ** 2;
+        armRx = sip > 0.55 ? -1.3 : -0.2;
+        foreRx = sip > 0.55 ? -0.75 : -0.2;
+        break;
+      }
+      case 'vendor':
+      case 'caller': {
+        const wave = Math.max(0, Math.sin(t * 1.1 + sd * 0.8));
+        armRx = -0.3 - wave * 1.45;
+        armRz = 0.1 + wave * 0.35;
+        foreRx = -0.2 - wave * 0.3;
+        headYaw = Math.sin(t * 1.3 + sd) * 0.3;
+        break;
+      }
+      case 'shopkeeper': {
+        armLx = -0.25; armRx = -0.3 + Math.sin(t * 1.2 + sd) * 0.12;
+        foreRx = -0.45;
+        break;
+      }
+      case 'batter': {
+        const cyc = (t * 0.42 + sd * 0.7) % 1;
+        const swing = cyc < 0.22 ? Math.sin((cyc / 0.22) * PI) : 0;
+        pitch = 0.08;
+        bodyYaw = -0.35 + swing * 1.1;
+        armRx = -1.95 + swing * 1.6; armRz = 0.25 - swing * 0.5;
+        foreRx = -0.2;
+        armLx = -0.55; armLz = -0.25;
+        roll = -0.04 + swing * 0.15;
+        headYaw = -bodyYaw * 0.6;
+        break;
+      }
+      case 'bowler': {
+        const cyc = (t * 0.36 + sd * 0.3) % 1;
+        const wind = cyc < 0.3 ? cyc / 0.3 : 0;
+        armRx = -0.2 - wind * 4.4;
+        pitch = 0.05 + wind * 0.1;
+        break;
+      }
+      case 'traffic': {
+        const cyc = t * 0.33 + sd;
+        const stop = Math.sin(cyc) > 0;
+        armRx = stop ? -1.5 - Math.max(0, Math.sin(cyc * 2)) ** 1.5 * 0.4 : -0.3;
+        armRz = stop ? 0.15 : 0.05;
+        bodyYaw = Math.sin(cyc * 0.5) * 0.8;
+        headYaw = Math.sin(cyc * 0.5) * 0.3;
+        break;
+      }
+      case 'cleaner': {
+        const s = Math.sin(t * 2.4 + sd);
+        pitch = 0.15;
+        bodyYaw = s * 0.3;
+        armRx = -0.72 - s * 0.3;
+        armRz = 0.1 + Math.sin(t * 2.4 + sd + PI / 2) * 0.45;
+        foreRx = -0.45;
+        armLx = -0.35; armLz = 0.15;
+        break;
+      }
+      case 'selfie': {
+        const cyc = t * 0.24 + sd;
+        armRx = -2.25 + Math.sin(cyc * 2) * 0.06;
+        armRz = 0.12 + Math.sin(cyc) * 0.08;
+        foreRx = -0.35;
+        armLx = -0.2; armLz = 0.2;
+        headYaw = Math.sin(cyc * 1.5) * 0.25;
+        break;
+      }
+      case 'kite': {
+        const pull = Math.sin(t * 2.1 + sd) * 0.5 + Math.sin(t * 4.3 + sd) * 0.2;
+        armRx = -2.1 - pull * 0.4;
+        armRz = 0.1 + pull * 0.2;
+        foreRx = -0.25;
+        armLx = -0.5;
+        pitch = -0.1;
+        headPitch = -0.25;
+        bodyYaw = Math.sin(t * 0.6 + sd) * 0.18;
+        if (npc.kite) {
+          const k = npc.kite;
+          k.position.set(
+            npc.x + 6 + Math.sin(t * 0.5 + npc.kitePhase) * 1.6,
+            11 + Math.sin(t * 0.9 + npc.kitePhase) * 0.7,
+            npc.z + 4 + Math.cos(t * 0.37 + npc.kitePhase) * 1.4
+          );
+          k.rotation.y = t * 0.5 + npc.kitePhase;
+          k.rotation.z = Math.sin(t * 1.7 + npc.kitePhase) * 0.3;
+        }
+        break;
+      }
+      case 'eat': {
+        const cyc = (t * 0.55 + sd * 0.4) % 1;
+        const lift = cyc < 0.35 ? Math.sin((cyc / 0.35) * PI) : 0;
+        armLx = -0.95; armLz = 0.15; foreLx = -0.6;
+        armRx = -1.15 - lift * 0.9; armRz = 0.15; foreRx = -0.6;
+        headPitch = 0.08 * lift;
+        break;
+      }
+      case 'namaz': {
+        const cycle = [5.5, 2.2, 2.4, 2.6, 1.4];
+        npc.namazTimer -= dt;
+        if (npc.namazTimer <= 0) {
+          npc.namazStep = (npc.namazStep + 1) % cycle.length;
+          npc.namazTimer = cycle[npc.namazStep];
+        }
+        const step = npc.namazStep;
+        headYaw = 0; roll = 0;
+        let kneel = 0;
+        if (step === 0 || step === 2) {
+          // qiyam: standing with hands folded
+          pitch = 0; armLx = -0.5; armLz = -0.1; foreLx = -1.15; armRx = -0.5; armRz = 0.1; foreRx = -1.15;
+        } else if (step === 1) {
+          // ruku
+          pitch = 0.9; kneel = 0.1; armRx = -0.6; foreRx = -0.35; armLx = -0.6; foreLx = -0.35; headPitch = 0.1;
+        } else if (step === 3) {
+          // sajda: kneel down and put the forehead on the carpet
+          pitch = 1.12; kneel = 1; armRx = -1.1; foreRx = -0.65; armLx = -1.1; foreLx = -0.65; headPitch = 0.1;
+        } else {
+          // jalsa: sitting between the two sajdas
+          pitch = 0.3; kneel = 0.7; armRx = -0.45; foreRx = -0.6; armLx = -0.45; foreLx = -0.6;
+        }
+        // fold the legs under the body so the knees rest on the floor
+        const legBack = kneel * 1.05;
+        const kneeBend = kneel * 1.7;
+        this._turn(b, 'LeftUpLeg', -legBack, 0, 0);
+        this._turn(b, 'RightUpLeg', -legBack, 0, 0);
+        this._turn(b, 'LeftLeg', kneeBend, 0, 0);
+        this._turn(b, 'RightLeg', kneeBend, 0, 0);
+        if (b.Hips) b.Hips.position.y -= kneel * 0.42 + pitch * 0.04;
+        break;
+      }
+      case 'imam': {
+        // leads the prayer and raises both hands in dua now and then
+        const dua = Math.max(0, Math.sin(t * 0.24 + sd) - 0.62) / 0.38;
+        armRx = -1.15 * dua; armLx = -1.15 * dua;
+        armRz = 0.12 * dua; armLz = -0.12 * dua;
+        foreRx = -0.55 * dua; foreLx = -0.55 * dua;
+        headPitch = 0.04 + Math.sin(t * 0.5 + sd) * 0.03;
+        headYaw = Math.sin(t * 0.4 + sd) * 0.2;
+        break;
+      }
+      default:
+        break;
+    }
+
+    this._turn(b, 'Hips', pitch, bodyYaw, roll);
+    this._turn(b, 'Spine01', breathe, 0, 0);
+    this._turn(b, 'Head', headPitch, headYaw, 0);
+    this._turn(b, 'RightArm', armRx, 0, armRz);
+    this._turn(b, 'RightForeArm', foreRx, 0, 0);
+    this._turn(b, 'LeftArm', armLx, 0, armLz);
+    this._turn(b, 'LeftForeArm', foreLx, 0, 0);
+  }
+
   _walkUpdate(npc, dt) {
+    if (npc.character) {
+      this._walkUpdateCharacter(npc, dt);
+      return;
+    }
     const w = npc.walk;
     npc.walkT += dt * npc.walkSpeed * npc.walkDir;
     let pos = npc.walkStart + npc.walkT;
@@ -970,6 +1384,10 @@ export class KarachiNpcs {
   }
 
   _roleUpdate(npc, dt, px, pz) {
+    if (npc.character) {
+      this._roleUpdateCharacter(npc, dt);
+      return;
+    }
     const t = this.time;
     const sd = npc.seed;
     // default idle breathing / weight shift
@@ -1175,8 +1593,9 @@ export class KarachiNpcs {
         this._roleUpdate(npc, dt, px, pz);
         npc.group.position.set(npc.x, 0, npc.z);
       }
-      // bubble height follows the scaled body
+      // bubble height follows the scaled body; name tag sits just above the head
       npc.bubbleY = npc.headY + 0.72;
+      if (npc.nameTag) npc.nameTag.position.set(npc.x, npc.headY + 0.3, npc.z);
       if (npc.kite && !npc.kite.visible) npc.kite.visible = true;
 
       // contact blob
