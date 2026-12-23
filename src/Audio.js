@@ -1,11 +1,26 @@
+import { Capacitor } from '@capacitor/core';
+
 /**
  * Procedural sound for Karachi City. Everything is synthesised with WebAudio
  * (no audio files to download), and NPC / Azan voices use the device speech
- * engine when it is available. Audio starts on the first tap or key press.
+ * engine. On the Android app the native TextToSpeech engine is used (the
+ * WebView speech engine is often silent there); on a computer the browser
+ * speech engine is used. If no speech engine is available at all, NPCs get a
+ * soft synthesised "mumble" so they still make a voice-like sound.
  */
 export class GameAudio {
   constructor() {
     this.ctx = null;
+    this.native = Capacitor.isNativePlatform();
+    this.tts = null;
+    this.ttsLangs = [];
+    this.nativeTTS = false;
+    this.nativeUrdu = false;
+    this.nativeHindi = false;
+    this.nativeArabic = false;
+    this.nativeEnglish = false;
+    this.busyUntil = 0;
+    this.engine = 'none';
     this.master = null;
     this.muted = false;
     this.started = false;
@@ -31,8 +46,45 @@ export class GameAudio {
         window.speechSynthesis.onvoiceschanged = () => this._loadVoices();
       }
     }
+    if (this.native) this._initNative();
   }
 
+  /** Loads the Capacitor native TextToSpeech plugin on Android / iOS. */
+  _initNative() {
+    if (!this.native) return Promise.resolve(false);
+    if (this._nativeInit) return this._nativeInit;
+    this._nativeInit = (async () => {
+      try {
+        const mod = await import('@capacitor-community/text-to-speech');
+        const tts = mod.TextToSpeech;
+        const res = await tts.getSupportedLanguages();
+        const langs = (res && res.languages) || [];
+        this.tts = tts;
+        this.ttsLangs = langs;
+        this.nativeUrdu = langs.some((l) => /^ur/i.test(l));
+        this.nativeHindi = langs.some((l) => /^hi/i.test(l));
+        this.nativeArabic = langs.some((l) => /^ar/i.test(l));
+        this.nativeEnglish = langs.some((l) => /^en/i.test(l));
+        this.nativeTTS = true;
+        this.engine = 'native';
+        console.info('[audio] native TTS ready,', langs.length, 'languages');
+      } catch (err) {
+        this.nativeTTS = false;
+        console.warn('[audio] native TTS unavailable', err);
+      }
+      return this.nativeTTS;
+    })();
+    return this._nativeInit;
+  }
+
+  /** Language for a Roman Urdu NPC line on the native engine. */
+  _npcLang() {
+    if (this.nativeUrdu) return 'ur-PK';
+    if (this.ttsLangs.some((l) => /^en-IN/i.test(l))) return 'en-IN';
+    if (this.nativeHindi) return 'hi-IN';
+    if (this.nativeEnglish) return 'en-US';
+    return this.ttsLangs[0] || 'en-US';
+  }
   _loadVoices() {
     if (!this.speechOK) return;
     try {
@@ -47,6 +99,7 @@ export class GameAudio {
   }
 
   unlock() {
+    if (this.native) this._initNative();
     if (this.started) {
       if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return;
@@ -69,9 +122,7 @@ export class GameAudio {
   setMuted(muted) {
     this.muted = !!muted;
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.9;
-    if (this.muted && this.speechOK) {
-      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-    }
+    if (this.muted) this.azanStop();
     return this.muted;
   }
 
@@ -281,33 +332,101 @@ export class GameAudio {
   }
 
   /**
-   * Speaks an NPC line. Prefers the Urdu script with an Urdu voice, falls back
-   * to Roman Urdu with a Hindi/Indian English voice, then to any default voice.
+   * Speaks an NPC line. On the Android app the native engine speaks Urdu when
+   * an Urdu voice is installed, otherwise Roman Urdu with an Indian voice.
+   * On the web the browser speech engine is used. Without any engine a soft
+   * synthesised mumble stands in for the voice.
    */
-  speakNpc(line, dist = 10, seed = 0) {
-    if (!this.speechOK || this.muted) return false;
+  speakNpc(line, dist = 10, seed = 0, voice = {}) {
+    if (this.muted) return false;
     const now = performance.now();
     if (now < this.azanUntil) return false;
-    if (now - this.lastSpeak < 2100) return false;
-    let synth;
-    try { synth = window.speechSynthesis; } catch { return false; }
-    if (synth.speaking || synth.pending) return false;
+    if (now < this.busyUntil) return false;
+    if (now - this.lastSpeak < 1900) return false;
+    const text = line.ro || line.ur || '';
+    const vol = Math.max(0.35, Math.min(1, 1 - dist / 34));
+    let pitch = 0.86 + ((seed * 7) % 10) * 0.035;
+    if (voice.kid) pitch = Math.min(1.6, pitch + 0.35);
+    else if (voice.female) pitch = Math.min(1.45, pitch + 0.22);
+    const ms = Math.min(6000, Math.max(1300, text.length * 62));
     this.lastSpeak = now;
-    const vol = Math.max(0.25, Math.min(1, 1 - dist / 34));
-    const pitch = 0.86 + ((seed * 7) % 10) * 0.03;
-    let text, lang;
-    if (this.urduVoice && line.ur) {
-      text = line.ur;
-      lang = 'ur-PK';
-    } else {
-      text = line.ro || line.ur;
-      lang = this.hindiVoice ? 'hi-IN' : 'en-IN';
+
+    // 1. Android / iOS native speech engine
+    if (this.nativeTTS && this.tts) {
+      this.busyUntil = now + ms;
+      try {
+        const useUrdu = this.nativeUrdu && line.ur;
+        const said = useUrdu ? line.ur : text;
+        const lang = useUrdu ? 'ur-PK' : this._npcLang();
+        Promise.resolve(this.tts.speak({ text: said, lang, rate: 0.95, pitch, volume: vol, queueStrategy: 0 }))
+          .catch((err) => { console.warn('[audio] native speak failed', err); this.busyUntil = now + 500; });
+        this.engine = 'native';
+        return 'native';
+      } catch (err) {
+        this.busyUntil = now + 400;
+        console.warn('[audio] native speak threw', err);
+      }
     }
-    try {
-      synth.speak(this._utterance(text, lang, { rate: 0.98, pitch, volume: vol }));
-      return true;
-    } catch {
-      return false;
+
+    // 2. Browser speech engine (desktop / mobile web)
+    if (this.speechOK && !this.native && this.voices.length > 0) {
+      let synth;
+      try { synth = window.speechSynthesis; } catch { synth = null; }
+      if (synth && !synth.speaking && !synth.pending) {
+        let said, lang;
+        if (this.urduVoice && line.ur) {
+          said = line.ur;
+          lang = 'ur-PK';
+        } else {
+          said = text;
+          lang = this.hindiVoice ? 'hi-IN' : 'en-IN';
+        }
+        this.busyUntil = now + ms;
+        try {
+          synth.speak(this._utterance(said, lang, { rate: 0.98, pitch, volume: vol }));
+          this.engine = 'web';
+          return 'web';
+        } catch { /* fall through to mumble */ }
+      }
+    }
+
+    // 3. No speech engine: play a quiet voice-like mumble
+    this.busyUntil = now + 500;
+    this._mumble(seed, Math.min(2.2, 0.5 + text.length * 0.028), pitch, vol);
+    this.engine = 'mumble';
+    return 'mumble';
+  }
+
+  /** Short synthetic babble used when no speech engine can talk. */
+  _mumble(seed, duration = 1.4, pitch = 1, vol = 0.6) {
+    if (!this._ready()) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + 0.03;
+    const out = ctx.createGain();
+    out.gain.value = Math.min(0.42, 0.2 * vol + 0.06);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 850;
+    bp.Q.value = 0.8;
+    out.connect(bp).connect(this.master);
+    let k = Math.floor(Math.abs(seed)) * 7919 + 17;
+    const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+    let t = 0;
+    while (t < duration) {
+      const syllable = 0.08 + rnd() * 0.12;
+      const f0 = (135 + rnd() * 70) * pitch;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f0, t0 + t);
+      osc.frequency.linearRampToValueAtTime(f0 * (0.86 + rnd() * 0.3), t0 + t + syllable);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0 + t);
+      g.gain.exponentialRampToValueAtTime(0.65, t0 + t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + syllable);
+      osc.connect(g).connect(out);
+      osc.start(t0 + t);
+      osc.stop(t0 + t + syllable + 0.02);
+      t += syllable + 0.04 + rnd() * 0.05;
     }
   }
 
@@ -333,7 +452,22 @@ export class GameAudio {
       'Allahu Akbar, Allahu Akbar',
       'La ilaha illallah',
     ];
-    if (this.speechOK && !(prayer === 'Fajr' && false)) {
+    if (this.nativeTTS && this.tts) {
+      const lang = this.nativeArabic ? 'ar-SA' : (this.arabicVoice ? 'ar-SA' : 'en-US');
+      (async () => {
+        try {
+          await this.tts.stop().catch(() => {});
+          for (const phrase of phrases) {
+            await this.tts.speak({ text: phrase, lang, rate: 0.8, pitch: 0.9, volume: 1, queueStrategy: 1 });
+          }
+        } catch (err) {
+          console.warn('[audio] native azan failed, melody fallback', err);
+          this._azanMelody();
+        }
+      })();
+      return;
+    }
+    if (this.speechOK && !this.native) {
       try {
         const synth = window.speechSynthesis;
         synth.cancel();
@@ -356,6 +490,9 @@ export class GameAudio {
 
   azanStop() {
     this.azanPhrases = null;
+    if (this.tts) {
+      try { Promise.resolve(this.tts.stop()).catch(() => {}); } catch { /* ignore */ }
+    }
     if (this.speechOK) {
       try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
     }

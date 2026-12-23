@@ -74,6 +74,9 @@ export function buildInteriors(scene, materials, streamer, colliders) {
     }
     // lintel over the door
     b.box('plasterWhite', gapHalf * 2, wallH - 2.3, th, { x: cx, y: 2.3 + (wallH - 2.3) / 2, z: z0 - th / 2, uv: 2.3, color: wallCol });
+    // invisible stop across the doorway: the only way out is the EXIT button,
+    // so the player can never walk out of the room into the empty void.
+    addWallCol(colliders, cx, z0 - th / 2, gapHalf * 2, th, wallH);
     addWallCol(colliders, cx, z1 + th / 2, W + th * 2, th, wallH);
     addWallCol(colliders, x1 + th / 2, cz, th, D + th * 2, wallH);
     addWallCol(colliders, x0 - th / 2, cz, th, D + th * 2, wallH);
@@ -245,6 +248,8 @@ export function buildInteriors(scene, materials, streamer, colliders) {
       addWallCol(colliders, cx + sx * (gapHalf + segW / 2), z0 - th / 2, segW, th, wallH);
     }
     b.box('plasterWhite', gapHalf * 2, wallH - 2.9, th, { x: cx, y: 2.9 + (wallH - 2.9) / 2, z: z0 - th / 2, uv: 2.4, color: wallCol });
+    // invisible stop across the entrance: leave only through the EXIT button
+    addWallCol(colliders, cx, z0 - th / 2, gapHalf * 2, th, wallH);
     addWallCol(colliders, cx, z1 + th / 2, W + th * 2, th, wallH);
     addWallCol(colliders, x1 + th / 2, cz, th, D + th * 2, wallH);
     addWallCol(colliders, x0 - th / 2, cz, th, D + th * 2, wallH);
@@ -290,20 +295,21 @@ export function buildInteriors(scene, materials, streamer, colliders) {
   // Door triggers: city <-> interior
   const triggers = [
     {
-      id: 'home-enter', x: -62.9, z: -35.0, r: 2.9, label: 'ENTER HOME',
-      tx: 500, tz: 599.4, yaw: Math.PI, sound: 'door',
+      id: 'home-enter', x: -63.4, z: -35.0, r: 3.3, label: 'ENTER HOME',
+      tx: 500, tz: 598.6, yaw: Math.PI, sound: 'door',
     },
     {
-      id: 'home-exit', x: 500, z: 596.1, r: 1.05, label: 'EXIT HOME',
-      tx: -62.2, tz: -35.0, yaw: -Math.PI / 2, sound: 'door',
+      id: 'home-exit', x: 500, z: 596.5, r: 1.55, label: 'EXIT HOME',
+      tx: -61.7, tz: -35.0, yaw: -Math.PI / 2, sound: 'door',
     },
     {
-      id: 'masjid-enter', x: -85.5, z: 44.8, r: 3.0, label: 'ENTER MASJID',
-      tx: 560, tz: 596.6, yaw: Math.PI, sound: 'door',
+      // the city masjid gate is open: walk into the courtyard and the hall door
+      id: 'masjid-enter', x: -85.5, z: 24.6, r: 2.9, label: 'ENTER MASJID',
+      tx: 560, tz: 595.8, yaw: Math.PI, sound: 'door',
     },
     {
-      id: 'masjid-exit', x: 560, z: 593.4, r: 1.15, label: 'EXIT MASJID',
-      tx: -85.5, tz: 46.8, yaw: Math.PI, sound: 'door',
+      id: 'masjid-exit', x: 560, z: 593.6, r: 1.6, label: 'EXIT MASJID',
+      tx: -81.8, tz: 29.6, yaw: 0, sound: 'door',
     },
   ];
 

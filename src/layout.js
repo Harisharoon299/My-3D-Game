@@ -389,8 +389,10 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     const bH = 2.15;
     addBoundaryBoxes(parent, w, d, bH, wallBound, { gateW: 3.2, key: boundKey, pillarCol: 0xcfc5b4, capCol: 0xc4b9a7 });
     const gateW = 3.2;
-    addGate(parent, d / 2, gateW, gateCol, 2.0);
-    addCollider(parent, 0, d / 2 - 0.2, gateW, 0.32, 2.8, 'gate');
+    if (!spec.openGate) {
+      addGate(parent, d / 2, gateW, gateCol, 2.0);
+      addCollider(parent, 0, d / 2 - 0.2, gateW, 0.32, 2.8, 'gate');
+    }
 
     // main footprint inside the plot
     const bw = w - 3.6;
@@ -821,9 +823,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   const addMosque = ({ x, z, w, d, rot = 0 }) => {
     const parent = plotMatrix(x, z, rot);
     addBoundaryBoxes(parent, w, d, 1.85, 0xf1eee6, { gateW: 3.8, capCol: 0xc9c1b2, key: 'plasterWhite' });
-    // leave an open gateway: remove nothing, the gate is a metal grille that reads as an entrance
-    addGate(parent, d / 2, 3.8, 0x1e5a45, 1.8);
-    addCollider(parent, 0, d / 2 - 0.2, 3.8, 0.32, 2.4, 'gate');
+    // open gateway: the courtyard is walkable, the player enters the prayer hall
+    // through the hall door trigger (no closed gate blocking the way)
 
     // courtyard paving
     builder.box('concrete', w - 2.8, 0.04, d * 0.46, { x: 0, y: 0.05, z: d * 0.23, uv: 2.4, color: 0xe2d8c5 }, parent);
@@ -853,7 +854,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
 
     // porch: columns, roof, entrance
     const porchZ = hallZ + hallD / 2 + 1.5;
-    for (const cx of [-hallW * 0.36, 0, hallW * 0.36]) {
+    for (const cx of [-hallW * 0.36, hallW * 0.36]) {
       builder.box('plaster', 0.46, 3.55, 0.46, { x: cx, y: 0.36 + 1.775, z: porchZ, uv: 2.0, color: white }, parent);
       builder.box('concrete', 0.64, 0.22, 0.64, { x: cx, y: 0.47, z: porchZ, uv: 1.5, color: 0xc9c2b5 }, parent);
       addCollider(parent, cx, porchZ, 0.55, 0.55, 4.0, 'column');
@@ -1475,6 +1476,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
       color: i === 5 ? 0xf0e1c8 : undefined,
       boundColor: i === 5 ? 0xcfc1a8 : undefined,
       seed: i === 5 ? 777 : undefined,
+      openGate: i === 5,
     });
   });
   mapData.buildings[mapData.buildings.length - 1].type = 'home';

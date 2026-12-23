@@ -123,6 +123,7 @@ export class VehicleSystem {
     this.spawnTimer = 0;
     this.trafficEnabled = true;
     this.trafficVisible = 0;
+    this.npcPositions = null;
 
     // one spotlight for the player's headlights at night
     this.headlight = new THREE.SpotLight(0xfff0d0, 0, 42, 0.62, 0.55, 1.25);
@@ -279,6 +280,18 @@ export class VehicleSystem {
     this.headlight.intensity = on && this.driving ? 850 : 0;
   }
 
+  /** Moving vehicles (player bike/car + live traffic) for NPCs to step away from. */
+  getThreats() {
+    const out = [];
+    const d = this.driving;
+    if (d && Math.abs(d.speed) > 0.4) out.push({ x: d.x, z: d.z, speed: d.speed, r: d.spec.radius });
+    for (const car of this.traffic) {
+      if (!car.visible || !car.onRoad || car.speed < 0.6) continue;
+      out.push({ x: car.x, z: car.z, speed: car.speed, r: car.kind.bike ? 0.4 : 1.0 });
+    }
+    return out;
+  }
+
   drive(dt, { throttle = 0, steer = 0, brake = false, boost = false, px = 0, pz = 0 } = {}) {
     const d = this.driving;
     if (!d) return null;
@@ -305,11 +318,29 @@ export class VehicleSystem {
     // collide the vehicle body with buildings, walls and other parked vehicles
     const r = spec.radius;
     let hit = false;
+    // If the vehicle is parked touching another collider (two bikes side by
+    // side, a car close to a wall...), ignore colliders it already overlaps so
+    // it can always drive away instead of being stuck on the spot.
+    const overlaps = (c, x, z) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ;
     for (const c of this.colliders) {
       if (c === d.collider || c.minX > 300) continue;
-      if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+      if (overlaps(c, d.x, d.z)) continue;
+      if (overlaps(c, nx, nz)) {
         hit = true;
         break;
+      }
+    }
+    // do not drive through moving traffic
+    if (!hit) {
+      for (const car of this.traffic) {
+        if (!car.visible || !car.onRoad || car === d.trafficCar) continue;
+        const dx = car.x - nx;
+        const dz = car.z - nz;
+        const reach = r + (car.kind.bike ? 0.85 : 1.75);
+        if (dx * dx + dz * dz < reach * reach) {
+          hit = true;
+          break;
+        }
       }
     }
     if (hit) {
@@ -318,6 +349,20 @@ export class VehicleSystem {
       nz = d.z;
       if (this.onEvent && sp > 5) this.onEvent('crash');
     } else {
+      // slow down for people standing or walking in front of the vehicle
+      const npc = this.npcPositions;
+      if (npc && npc.length && sp > 1) {
+        for (let i = 0; i < npc.length; i += 2) {
+          const qx = npc[i] - nx;
+          const qz = npc[i + 1] - nz;
+          const ahead = qx * fx + qz * fz;
+          const side = Math.abs(qx * fz - qz * fx);
+          if (ahead > 0 && ahead < 2.6 + sp * 0.4 && side < 1.3) {
+            d.speed *= 0.8;
+            break;
+          }
+        }
+      }
       // slow down if we would run into the player on foot right in front
       const pdx = px - nx;
       const pdz = pz - nz;
@@ -442,6 +487,20 @@ export class VehicleSystem {
       const pAhead = pdx * dirX + pdz * dirZ;
       const pSide = Math.abs(pdx * lx + pdz * lz);
       if (pAhead > 0.5 && pAhead < 6 + car.speed * 0.5 && pSide < 2.4) target = 0;
+      // brake for people on the road ahead
+      const npc = this.npcPositions;
+      if (npc && npc.length) {
+        for (let i = 0; i < npc.length; i += 2) {
+          const qx = npc[i] - car.x;
+          const qz = npc[i + 1] - car.z;
+          const qAhead = qx * dirX + qz * dirZ;
+          const qSide = Math.abs(qx * lx + qz * lz);
+          if (qAhead > 0.5 && qAhead < 5 + car.speed * 0.45 && qSide < 1.9) {
+            target = Math.min(target, 0);
+            break;
+          }
+        }
+      }
       // slow for the vehicle in front
       for (const other of this.traffic) {
         if (other === car || !other.visible || !other.onRoad) continue;

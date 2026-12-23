@@ -730,12 +730,33 @@ function makeNameSprite(name) {
   tex.anisotropy = 4;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   const sp = new THREE.Sprite(mat);
-  const w = Math.min(2.3, Math.max(0.9, 0.72 + name.length * 0.052));
+  const w = Math.min(1.55, Math.max(0.74, 0.42 + name.length * 0.036));
   sp.scale.set(w, w * (96 / 512), 1);
   sp.renderOrder = 29;
   sp.visible = false;
   return sp;
 }
+
+// Look (clothes / skin / hair) selection for NPCs built from the player model.
+// Indices match public/models/npc_look_<n>.jpg built by scripts/make_npc_textures.py
+const LOOKS_BY_OUTFIT = {
+  feminine: [7, 11, 13, 7, 11],
+  burqa: [8],
+  police: [0, 6],
+  worker: [10, 12],
+  chaiwala: [0, 13],
+  elder: [9, 0],
+  pants: [1, 3, 4, 6, 11, 12],
+  kameez: [0, 2, 4, 5, 13, 10],
+};
+const LOOKS_KID = [12, 10, 2, 4];
+
+const ROLE_LABELS = {
+  chaiwala: 'Chai wala', chat: 'Local', vendor: 'Sabzi wala', caller: 'Rickshaw wala',
+  shopkeeper: 'Shopkeeper', batter: 'Cricket bacha', bowler: 'Cricket bacha',
+  traffic: 'Traffic police', cleaner: 'Safai karkun', selfie: 'Visitor', kite: 'Patang wala',
+  eat: 'Food lover', namaz: 'Jamaat', imam: 'Imam',
+};
 
 // Soft tints so every NPC built from the player character has its own look.
 const CHARACTER_TINTS = [
@@ -754,8 +775,10 @@ export class KarachiNpcs {
   constructor(scene, character = null) {
     this.scene = scene;
     this.character = null;
+    this.looks = [];
     this.onSpeak = null;
     this.nameTags = [];
+    this.threats = [];
     this.maxActive = 12;
     this.activeRadius = 68;
     this.npcs = [];
@@ -816,10 +839,21 @@ export class KarachiNpcs {
    * same walk animation and standing pose. Falls back to the simple humanoids
    * if the model is missing.
    */
-  setCharacter({ source, animations, standPose }) {
+  setCharacter({ source, animations, standPose, looks }) {
     if (!source || !standPose) return;
     const walkClip = (animations || []).find((a) => /walk/i.test(a.name)) || (animations || [])[0] || null;
     this.character = { source, standPose, walkClip };
+    this.looks = (looks || []).filter((t) => t && t.isTexture);
+  }
+
+  /** Picks the clothes/skin/hair look for an NPC. */
+  _pickLook(cfg, rng) {
+    if (!this.looks.length) return -1;
+    let pool;
+    if (cfg.kid) pool = LOOKS_KID;
+    else pool = LOOKS_BY_OUTFIT[cfg.outfit] || LOOKS_BY_OUTFIT.kameez;
+    const idx = pool[Math.floor(rng() * pool.length)];
+    return idx % this.looks.length;
   }
 
   _createCharacterMeshes(cfg, seed) {
@@ -827,7 +861,7 @@ export class KarachiNpcs {
     const group = new THREE.Group();
     group.name = `npc-${cfg.role}`;
     const rig = cloneSkeleton(this.character.source);
-    const tint = CHARACTER_TINTS[Math.floor(rng() * CHARACTER_TINTS.length)];
+    const lookIdx = this._pickLook(cfg, rng);
     let baseMat = null;
     rig.traverse((o) => {
       if (!o.isMesh && !o.isSkinnedMesh) return;
@@ -838,8 +872,14 @@ export class KarachiNpcs {
       o.frustumCulled = false;
       if (!baseMat) {
         baseMat = Array.isArray(o.material) ? o.material[0].clone() : o.material.clone();
-        baseMat.color.set(tint);
         baseMat.envMapIntensity = 0.55;
+        if (lookIdx >= 0) {
+          baseMat.map = this.looks[lookIdx];
+          baseMat.color.set(0xffffff);
+        } else {
+          const tint = CHARACTER_TINTS[Math.floor(rng() * CHARACTER_TINTS.length)];
+          baseMat.color.set(tint);
+        }
         baseMat.needsUpdate = true;
       }
       o.material = baseMat;
@@ -859,16 +899,29 @@ export class KarachiNpcs {
       }
     };
     applyStand();
-    const scale = cfg.kid ? 0.68 : cfg.outfit === 'feminine' ? 0.93 : 0.98;
-    group.scale.setScalar(scale);
+    // Children are shorter and a little chubbier (bigger head), women are
+    // slimmer and shorter, elders stoop a little; every adult gets a small
+    // height / build variance so the crowd does not look cloned.
+    let sx, sy, sz;
+    if (cfg.kid) {
+      sx = 0.74 + rng() * 0.06; sy = 0.6 + rng() * 0.07; sz = sx;
+    } else if (cfg.outfit === 'feminine') {
+      sx = 0.86; sy = 0.91 + rng() * 0.03; sz = 0.88;
+    } else if (cfg.outfit === 'elder') {
+      sx = 0.96; sy = 0.92 + rng() * 0.03; sz = 0.96;
+    } else {
+      const h = 0.96 + rng() * 0.06;
+      sx = h * (0.95 + rng() * 0.1); sy = h; sz = h * (0.96 + rng() * 0.08);
+    }
+    group.scale.set(sx, sy, sz);
     this.scene.add(group);
     return {
-      group, rig, bones, baseMat, applyStand, mixer: null, walkAction: null,
+      group, rig, bones, baseMat, applyStand, mixer: null, walkAction: null, lookIdx,
       hips: bones.Hips || null, torso: bones.Spine || null,
       armL: bones.LeftArm || null, armR: bones.RightArm || null,
       legL: bones.LeftUpLeg || null, legR: bones.RightUpLeg || null,
-      prop: null, scale, character: true,
-      headY: 1.70 * scale,
+      prop: null, scale: sy, sx, character: true,
+      headY: 1.70 * sy,
       spriteScale: cfg.kid ? 1.85 : 2.5,
     };
   }
@@ -944,6 +997,8 @@ export class KarachiNpcs {
       kid: !!cfg.kid,
       namazStep: 0, namazTimer: 0,
       kite: null, kitePhase: (cfg.seed % 5) * 0.6,
+      displayName: cfg.name || ROLE_LABELS[cfg.role] || 'Local',
+      dodgeX: 0, dodgeZ: 0, paused: false,
     };
     npc.group.position.set(cfg.x, 0, cfg.z);
     npc.group.rotation.y = npc.heading;
@@ -992,6 +1047,8 @@ export class KarachiNpcs {
       walkSpeed: cfg.speed,
       kid: index % 5 === 3,
       kite: null,
+      displayName: index % 5 === 3 ? 'Bacha' : cfg.outfit === 'feminine' ? 'Lady' : 'Local',
+      dodgeX: 0, dodgeZ: 0, paused: false,
     };
     const horizontal = cfg.dirX !== undefined;
     npc.walkAxis = horizontal ? 'x' : 'z';
@@ -1013,6 +1070,49 @@ export class KarachiNpcs {
     if (this.activeRadius === r) return;
     this.activeRadius = r;
     this.activationTimer = 0;
+  }
+
+  /** Moving vehicles (player car/bike + traffic) so people can step aside. */
+  setThreats(list) {
+    this.threats = list || [];
+  }
+
+  _applyThreats(dt) {
+    const thr = this.threats;
+    for (const n of this.npcs) {
+      if (!n.active) continue;
+      let tx = 0, tz = 0;
+      if (thr.length) {
+        let best = 99;
+        for (const t of thr) {
+          const dx = n.x - t.x;
+          const dz = n.z - t.z;
+          const d = Math.hypot(dx, dz);
+          const reach = 2.4 + (t.r || 1) + Math.min(3.5, Math.abs(t.speed || 0) * 0.22);
+          if (d < reach && d < best && d > 0.001) {
+            best = d;
+            const push = Math.min(1.25, reach - d + 0.35);
+            tx = (dx / d) * push;
+            tz = (dz / d) * push;
+          }
+        }
+      }
+      const rate = Math.min(1, dt * (tx || tz ? 4.5 : 1.8));
+      n.dodgeX += (tx - n.dodgeX) * rate;
+      n.dodgeZ += (tz - n.dodgeZ) * rate;
+      if (Math.abs(n.dodgeX) < 0.002) n.dodgeX = 0;
+      if (Math.abs(n.dodgeZ) < 0.002) n.dodgeZ = 0;
+      n.paused = !!(tx || tz) && n.role === 'walker';
+    }
+  }
+
+  /** Flat [x, z, ...] list of active people so vehicles can slow for them. */
+  getActivePositions() {
+    const out = [];
+    for (const n of this.npcs) {
+      if (n.active) out.push(n.x + n.dodgeX, n.z + n.dodgeZ);
+    }
+    return out;
   }
 
   _activate(px, pz) {
@@ -1051,7 +1151,14 @@ export class KarachiNpcs {
   _say(npc, line, duration) {
     const shown = this.bubbles.say(npc, line, duration);
     if (shown && this.onSpeak) {
-      try { this.onSpeak(line, npc.x, npc.z, npc.seed); } catch { /* voice is optional */ }
+      const female = npc.cfg?.outfit === 'feminine' || npc.cfg?.outfit === 'burqa';
+      try {
+        this.onSpeak(line, npc.x, npc.z, npc.seed, {
+          name: npc.displayName || '',
+          kid: !!npc.kid,
+          female,
+        });
+      } catch { /* voice is optional */ }
     }
     return shown;
   }
@@ -1131,6 +1238,16 @@ export class KarachiNpcs {
 
   /** Walk cycle for NPCs built from the player character model. */
   _walkUpdateCharacter(npc, dt) {
+    if (npc.paused) {
+      // someone is driving past: wait at the edge of the road and let them go
+      npc.group.position.set(npc.x, 0, npc.z);
+      npc.moving = false;
+      if (npc.mixer) {
+        npc.walkAction.timeScale = 0.25;
+        npc.mixer.update(dt);
+      }
+      return;
+    }
     const w = npc.walk;
     npc.walkT += dt * npc.walkSpeed * npc.walkDir;
     let pos = npc.walkStart + npc.walkT;
@@ -1583,6 +1700,7 @@ export class KarachiNpcs {
     let active = 0;
     let visible = 0;
     let blobIdx = 0;
+    this._applyThreats(dt);
     for (const npc of this.npcs) {
       if (!npc.active) continue;
       active++;
@@ -1591,15 +1709,17 @@ export class KarachiNpcs {
         this._walkUpdate(npc, dt);
       } else {
         this._roleUpdate(npc, dt, px, pz);
-        npc.group.position.set(npc.x, 0, npc.z);
       }
+      const nx = npc.x + npc.dodgeX;
+      const nz = npc.z + npc.dodgeZ;
+      npc.group.position.set(nx, 0, nz);
       // bubble height follows the scaled body; name tag sits just above the head
-      npc.bubbleY = npc.headY + 0.72;
-      if (npc.nameTag) npc.nameTag.position.set(npc.x, npc.headY + 0.3, npc.z);
+      npc.bubbleY = npc.headY + 0.62;
+      if (npc.nameTag) npc.nameTag.position.set(nx, npc.headY + 0.3, nz);
       if (npc.kite && !npc.kite.visible) npc.kite.visible = true;
 
       // contact blob
-      _dummy.position.set(npc.x, 0.06, npc.z);
+      _dummy.position.set(nx, 0.06, nz);
       _dummy.rotation.set(0, 0, 0);
       _dummy.scale.set(npc.scale, 1, npc.scale);
       _dummy.updateMatrix();

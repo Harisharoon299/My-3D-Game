@@ -29,6 +29,9 @@ const tempEl = document.getElementById('temp');
 const prayerInfoEl = document.getElementById('prayerInfo');
 const actionBtn = document.getElementById('actionBtn');
 const soundBtn = document.getElementById('soundBtn');
+const subtitleEl = document.getElementById('subtitle');
+const subtitleNameEl = document.getElementById('subtitleName');
+const subtitleTextEl = document.getElementById('subtitleText');
 
 const params = new URLSearchParams(window.location.search);
 const coarsePointer =
@@ -54,37 +57,37 @@ function qualityTier(name) {
   if (name === 'low') {
     return {
       name, label: 'Low',
-      maxDpr: Math.min(deviceDpr, 1), floorDpr: 0.75,
-      draw: 85, fogNear: 34, fogFar: 100, far: 320,
+      maxDpr: Math.min(deviceDpr, 0.95), floorDpr: 0.65,
+      draw: 78, fogNear: 32, fogFar: 94, far: 300,
       shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
-      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2, npc: 2,
+      minimapEvery: 6, budget: 2, snapBudget: 32, aniso: 2, npc: 2,
     };
   }
   if (name === 'high') {
     return {
       name, label: 'High',
-      maxDpr: isHandset ? Math.min(deviceDpr, 2.5) : Math.min(deviceDpr, 2),
-      floorDpr: isHandset ? 1.25 : 2,
-      draw: isHandset ? 160 : 760,
-      fogNear: isHandset ? 55 : 150, fogFar: isHandset ? 170 : 800,
-      far: isHandset ? 460 : 1800,
+      maxDpr: isHandset ? Math.min(deviceDpr, 2) : Math.min(deviceDpr, 2),
+      floorDpr: isHandset ? 1.1 : 2,
+      draw: isHandset ? 140 : 760,
+      fogNear: isHandset ? 52 : 150, fogFar: isHandset ? 160 : 800,
+      far: isHandset ? 420 : 1800,
       shadow: 2048, shadowRefresh: isHandset ? 2 : 1, skyOct: 4, pbrMaps: true,
-      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 7,
+      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 6,
     };
   }
   return {
     name: 'medium', label: 'Medium',
-    maxDpr: isHandset ? Math.min(deviceDpr, 1.75) : Math.min(deviceDpr, 1.5),
-    floorDpr: isHandset ? 0.95 : 1,
-    draw: isHandset ? 128 : 220,
-    fogNear: isHandset ? 46 : 90, fogFar: isHandset ? 138 : 280,
-    far: isHandset ? 380 : 600,
-    shadow: 1024, shadowRefresh: 2, skyOct: 3, pbrMaps: true,
-    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4, npc: 4,
+    maxDpr: isHandset ? Math.min(deviceDpr, 1.4) : Math.min(deviceDpr, 1.5),
+    floorDpr: isHandset ? 0.8 : 1,
+    draw: isHandset ? 112 : 220,
+    fogNear: isHandset ? 44 : 90, fogFar: isHandset ? 126 : 280,
+    far: isHandset ? 340 : 600,
+    shadow: 1024, shadowRefresh: 3, skyOct: 3, pbrMaps: true,
+    minimapEvery: 4, budget: 2, snapBudget: 42, aniso: 4, npc: 3,
   };
 }
 function trafficCountFor(name) {
-  return name === 'low' ? 3 : name === 'medium' ? 4 : 6;
+  return name === 'low' ? 2 : name === 'medium' ? 3 : 5;
 }
 function initialQuality() {
   const fromUrl = (params.get('quality') || '').toLowerCase();
@@ -133,7 +136,8 @@ async function init() {
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      // no MSAA on phones: big fill-rate saving, the lower pixel ratio hides it
+      antialias: !isHandset,
       powerPreference: 'high-performance',
       stencil: false,
     });
@@ -322,19 +326,49 @@ async function init() {
     createPlayer(scene),
   ]);
   const minimap = new Minimap(minimapCanvas, world.mapData);
+
+  // Recoloured clothes / skin / hair versions of the player texture atlas, so
+  // the NPCs still use the player's own character model but nobody looks the
+  // same: different kameez, trousers, skin tones, kids, ladies and elders.
+  loadingText.textContent = 'Dressing the people of Karachi...';
+  await nextFrame();
+  const lookLoader = new THREE.TextureLoader();
+  const lookBase = `${import.meta.env.BASE_URL}models/npc_look_`;
+  const looks = (await Promise.all(
+    Array.from({ length: 14 }, (_, i) => lookLoader.loadAsync(`${lookBase}${i}.jpg`).catch(() => null))
+  )).filter(Boolean);
+  for (const t of looks) {
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(4, quality.aniso);
+    t.needsUpdate = true;
+  }
   // NPCs clone the player's own character model (same body, walk cycle and idle pose)
   const npcs = new KarachiNpcs(scene, {
     source: player.source,
     animations: player.animations,
     standPose: player.standPose,
+    looks,
   });
   npcs.setMaxActive(quality.npc);
 
   // Sound (synthesised city, car, walk and weather sounds + device voices)
   const audio = new GameAudio();
-  npcs.onSpeak = (line, x, z, seed) => {
+  // Every spoken line also appears as a text bar at the bottom of the screen,
+  // with the speaker's name, so the talk is readable even when sound is off.
+  let subtitleTimer = 0;
+  function showSubtitle(name, line, extra = 0) {
+    if (!subtitleEl) return;
+    subtitleNameEl.textContent = name || '';
+    subtitleTextEl.textContent = line.ro || line.ur || '';
+    subtitleEl.classList.remove('hidden');
+    const ms = Math.max(2800, (line.ro || line.ur || '').length * 65 + 1200 + extra);
+    subtitleTimer = ms;
+  }
+  npcs.onSpeak = (line, x, z, seed, voice) => {
+    showSubtitle(voice?.name || '', line);
     if (dayNight.events.length) return;
-    audio.speakNpc(line, Math.hypot(x - state.pos.x, z - state.pos.z), seed);
+    audio.speakNpc(line, Math.hypot(x - state.pos.x, z - state.pos.z), seed, voice || {});
   };
 
   // Enterable home and Jamia Masjid prayer hall
@@ -389,7 +423,7 @@ async function init() {
   soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   const keys = new Set();
-  const input = { jx: 0, jy: 0, runTouch: false };
+  const input = { jx: 0, jy: 0, runTouch: false, gas: false, brake: false, steerL: false, steerR: false };
   let jumpQueued = false;
   let actionQueued = false;
   let hornQueued = false;
@@ -510,6 +544,40 @@ async function init() {
   jumpBtn.addEventListener('lostpointercapture', endJump);
   jumpBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // --- driving buttons (touch): steer left/right, gas, brake, horn ---
+  function holdDriveBtn(id, onDown, onUp) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    let pid = null;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pid = e.pointerId;
+      onDown();
+      el.classList.add('active');
+      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    const end = (e) => {
+      if (pid !== null && e.pointerId !== undefined && e.pointerId !== pid) return;
+      pid = null;
+      if (onUp) onUp();
+      el.classList.remove('active');
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  holdDriveBtn('gasBtn', () => { input.gas = true; }, () => { input.gas = false; });
+  holdDriveBtn('brakeBtn', () => { input.brake = true; }, () => { input.brake = false; });
+  holdDriveBtn('steerLBtn', () => { input.steerL = true; }, () => { input.steerL = false; });
+  holdDriveBtn('steerRBtn', () => { input.steerR = true; }, () => { input.steerR = false; });
+  holdDriveBtn('hornBtn', () => { hornQueued = true; });
+  for (const id of ['gasBtn', 'brakeBtn', 'steerLBtn', 'steerRBtn', 'hornBtn']) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', (e) => e.preventDefault());
+  }
+
   // --- camera drag on the 3D view (mouse or touch) ---
   canvas.addEventListener('pointerdown', (e) => {
     if (lookId !== null) return;
@@ -536,12 +604,20 @@ async function init() {
   canvas.addEventListener('lostpointercapture', endLook);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  window.addEventListener('blur', () => {
-    keys.clear();
-    resetJoystick();
+  function clearHoldInputs() {
+    input.gas = false; input.brake = false; input.steerL = false; input.steerR = false;
     input.runTouch = false;
     runBtn.classList.remove('active');
     jumpBtn.classList.remove('active');
+    for (const id of ['gasBtn', 'brakeBtn', 'steerLBtn', 'steerRBtn', 'hornBtn']) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('active');
+    }
+  }
+  window.addEventListener('blur', () => {
+    keys.clear();
+    resetJoystick();
+    clearHoldInputs();
   });
 
   // ---------------------------------------------------------------------------
@@ -577,8 +653,13 @@ async function init() {
   function moveWithCollisions(dx, dz) {
     resolveAxis('x', dx);
     resolveAxis('z', dz);
-    state.pos.x = clamp(state.pos.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
-    state.pos.z = clamp(state.pos.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    // The city clamp only applies outdoors. The home and masjid interiors sit
+    // far outside the city bounds (x around 500-570); clamping there used to
+    // yank the player to the edge of the map on the first step indoors.
+    if (state.pos.x < 300) {
+      state.pos.x = clamp(state.pos.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+      state.pos.z = clamp(state.pos.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    }
   }
 
   function shortestAngle(from, to) {
@@ -604,8 +685,9 @@ async function init() {
 
     // ---- Driving: steer the car / rickshaw / bike and follow with the camera ----
     if (vehicles.driving) {
-      const throttle = clamp(-iy, -1, 1);
-      const steer = clamp(ix, -1, 1);
+      // keyboard + joystick + the on-screen GAS / BRAKE / LEFT / RIGHT buttons
+      const throttle = clamp(-iy + (input.gas ? 1 : 0) - (input.brake ? 1 : 0), -1, 1);
+      const steer = clamp(ix + (input.steerR ? 1 : 0) - (input.steerL ? 1 : 0), -1, 1);
       const d2 = vehicles.drive(dt, { throttle, steer, boost: runHeld, px: state.pos.x, pz: state.pos.z });
       if ((jumpQueued || hornQueued) && audio) {
         audio.horn(d2.isBike ? 0.22 : 0.36);
@@ -808,7 +890,17 @@ async function init() {
 
   // One context button (and the F key) drives cars, enters buildings and exits.
   let currentAction = null;
+  let wasDriving = false;
+  function updateDrivingUi() {
+    const on = !!vehicles.driving;
+    if (on === wasDriving) return;
+    wasDriving = on;
+    document.body.classList.toggle('driving', on);
+    if (!on) clearHoldInputs();
+    resetJoystick();
+  }
   function refreshAction() {
+    updateDrivingUi();
     let act = null;
     if (vehicles.driving) {
       act = { type: 'exit', label: 'EXIT ' + (vehicles.driving.isBike ? 'BIKE' : 'VEHICLE') };
@@ -857,6 +949,7 @@ async function init() {
       updateCamera(0, true);
       vehicles.setHeadlights(dayNight.nightF > 0.45);
       showToast(`Driving: ${act.parked.type}`, 1.8);
+      showSubtitle('', { ro: 'GAS to go, BRAKE to stop, LEFT / RIGHT to steer' }, 500);
       return;
     }
     if (act.type === 'enter') {
@@ -899,6 +992,10 @@ async function init() {
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) toastEl.classList.remove('show');
+    }
+    if (subtitleTimer > 0) {
+      subtitleTimer -= dt * 1000;
+      if (subtitleTimer <= 0 && subtitleEl) subtitleEl.classList.add('hidden');
     }
     if (!objectiveDone) {
       const nearHome = Math.hypot(state.pos.x - (-63.4), state.pos.z - (-35)) < 4.5;
@@ -1060,11 +1157,14 @@ async function init() {
     // local people walk, work and talk in Urdu while the player is near them
     // indoors the city is unloaded, so more of the jamaat / family can be shown
     const insideNow = interiors.locate(state.pos.x, state.pos.z);
-    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 12 : quality.name === 'medium' ? 8 : 5) : quality.npc;
+    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 10 : quality.name === 'medium' ? 7 : 5) : quality.npc;
     if (npcs.maxActive !== npcCap) npcs.setMaxActive(npcCap);
     npcs.setActiveRadius(insideNow ? (insideNow.startsWith('Home') ? 9 : 11) : 68);
+    // people step aside / wait when a car or bike comes near
+    npcs.setThreats(vehicles.getThreats());
     npcs.update(dt, elapsed, state.pos.x, state.pos.z);
-    // moving traffic keeps to the left and slows down for the player
+    vehicles.npcPositions = npcs.getActivePositions();
+    // moving traffic keeps to the left and slows down for the player and people
     vehicles.updateTraffic(dt, state.pos.x, state.pos.z, !!vehicles.driving, state.pos.x, state.pos.z);
     vehicles.setTrafficCount(trafficCountFor(quality.name));
     vehicles.setHeadlights(!!vehicles.driving && dayNight.nightF > 0.45);
@@ -1077,6 +1177,7 @@ async function init() {
       audio.azan(ev.prayer);
       const ur = { Fajr: 'الفجر', Zuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' }[ev.prayer] || '';
       showToast(`Azan-e-${ev.prayer} ${ur}`, 5);
+      showSubtitle(`Azan-e-${ev.prayer} ${ur}`, { ro: 'Allahu Akbar, Allahu Akbar — hayya alas-salah, hayya alal-falah' }, 3500);
     }
     dayNight.events.length = 0;
 
@@ -1220,8 +1321,16 @@ async function init() {
         action: currentAction ? { type: currentAction.type, label: currentAction.label } : null,
         audioStarted: audio.started,
         muted: audio.muted,
-        speech: audio.speechOK,
-        speechVoices: { urdu: !!audio.urduVoice, hindi: !!audio.hindiVoice, arabic: !!audio.arabicVoice },
+        speech: audio.speechOK || audio.nativeTTS,
+        speechVoices: {
+          urdu: !!(audio.urduVoice || audio.nativeUrdu),
+          hindi: !!(audio.hindiVoice || audio.nativeHindi),
+          arabic: !!(audio.arabicVoice || audio.nativeArabic),
+          native: audio.nativeTTS,
+          engine: audio.engine,
+        },
+        looks: looks.length,
+        subtitle: subtitleEl && !subtitleEl.classList.contains('hidden') ? subtitleTextEl.textContent : null,
       };
     },
     teleport(x, z, yaw = state.yaw) {
