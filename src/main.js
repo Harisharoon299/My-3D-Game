@@ -33,8 +33,10 @@ const isHandset =
 // Phones get the lean renderer: shorter draw distance, streaming chunks, lighter shaders.
 // Add ?hq=1 to the URL to force the full-quality path on any device.
 const lowPower = isHandset && params.get('hq') !== '1';
-const MAX_DPR = lowPower ? 1.5 : Math.min(window.devicePixelRatio || 1, 2);
-const MIN_DPR = lowPower ? 1.0 : MAX_DPR;
+// Render close to the screen's own resolution so nothing looks blocky. On phones
+// the adaptive loop below lowers this in steps only if the frame rate drops.
+const MAX_DPR = lowPower ? Math.min(window.devicePixelRatio || 1, 2.5) : Math.min(window.devicePixelRatio || 1, 2);
+const MIN_DPR = lowPower ? Math.min(1.25, MAX_DPR) : MAX_DPR;
 const DRAW_DISTANCE = lowPower ? 150 : 760;
 
 if (isTouch) document.body.classList.add('touch');
@@ -66,7 +68,7 @@ async function init() {
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !isHandset,
+      antialias: true,
       powerPreference: 'high-performance',
       stencil: false,
     });
@@ -707,10 +709,10 @@ async function init() {
           highFpsStreak = 0;
         }
         if (lowFpsStreak >= 2 && renderScale > MIN_DPR) {
-          renderScale = Math.max(MIN_DPR, renderScale - 0.1);
+          renderScale = Math.max(MIN_DPR, renderScale - 0.2);
           renderer.setPixelRatio(renderScale);
           lowFpsStreak = 0;
-        } else if (highFpsStreak >= 5 && renderScale < MAX_DPR) {
+        } else if (highFpsStreak >= 4 && renderScale < MAX_DPR) {
           renderScale = Math.min(MAX_DPR, renderScale + 0.1);
           renderer.setPixelRatio(renderScale);
           highFpsStreak = 0;

@@ -23,7 +23,7 @@ function toTexture(canvas) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -206,7 +206,7 @@ async function loadPbr(loader, file, anisotropy) {
  */
 export async function createTextures(maxAnisotropy = 4) {
   const loader = new THREE.TextureLoader();
-  const anisotropy = Math.min(4, maxAnisotropy || 1);
+  const anisotropy = Math.min(8, maxAnisotropy || 1);
   const entries = await Promise.all(
     Object.entries(PBR_SETS).map(async ([key, file]) => [key, await loadPbr(loader, file, anisotropy)])
   );

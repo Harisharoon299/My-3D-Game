@@ -13,7 +13,7 @@ My 3D Game Project: a realistic third-person open-world Android game prototype i
   - E3 Street is the main colony spine. Grid streets (E1, E2, S1, Central Road, Mid Road, Lower West, Lower East, South Colony Road, Factory Lane, and the curved south link) follow the screenshot's block pattern.
   - Blocks contain walled houses, a bazaar row, a Karam Ceramics showroom row, the Karam Ceramics Factory campus with chimney, Jamia Masjid, an orchard, farmland, empty plots with "Plot for Sale" boards, and an unfinished house.
   - The player starts on E3 Street beside the colony bazaar, three streets away from the Home marker.
-- **Realistic third-person character:** a rigged, scanned-style man in a grey T-shirt and jeans (Grab3D CC0 model, 1.78 m tall) with blended walk and run animation, a soft contact shadow, and a follow camera that pulls in near walls. When he stands still he plays a GTA-style idle loop: slow weight shift from leg to leg, chest breathing, the head glancing around, and loose arms.
+- **Realistic third-person character:** a rigged, scanned-style man in a grey T-shirt and jeans (Grab3D CC0 model, 1.78 m tall) with blended walk and run animation, a soft contact shadow, and a follow camera that pulls in near walls. When he stops he settles into a straight, calm stand with arms at his sides. A 48 s AFK idle loop then plays GTA-style beats: slow weight shift and breathing, looking left and right, scratching his head, pulling his shirt hem down with both hands, and looking back over his shoulder. The arms are posed with a small two-bone IK built into the baked clip.
 - **Controls**
   - Desktop: `W A S D` / arrow keys to move, hold `Shift` to run, `Space` to jump, drag with the mouse to look around.
   - Mobile: on-screen joystick, hold `RUN`, tap `JUMP`, drag anywhere on the 3D view to look around.
@@ -28,7 +28,7 @@ My 3D Game Project: a realistic third-person open-world Android game prototype i
   - On phones the draw distance is 150 m with matching fog (55-160 m), so only nearby streets are loaded.
   - Phone draw calls and triangles: about 140-180 draw calls and 180k-380k triangles at the bazaar (down from about 170 draw calls and 1.49 million triangles), including the shadow pass.
   - Model files were simplified offline with glTF-Transform (meshoptimizer): character 300k to 66k triangles (13.3 MB to 3.6 MB), power pole 14.7k to 2.1k triangles, vehicles about 18k to 7.5k triangles.
-  - Phone renderer: pixel ratio capped at 1.5 (it drops in 0.1 steps to 1.0 if the frame rate stays low, and climbs back when there is headroom), no MSAA, normal and roughness maps kept so walls, shutters and the road keep their detail, 3-octave sky clouds, 1024 px soft shadow map with a tighter shadow camera that is refreshed every second frame.
+  - Phone renderer: anti-aliasing (MSAA) on every device; pixel ratio up to the screen's own density, capped at 2.5 on phones and 2 on desktop (on phones it drops in 0.2 steps to a 1.25 floor if the frame rate stays low for two checks, and climbs back when there is headroom); normal and roughness maps kept so walls, shutters and the road keep their detail; 8x anisotropic texture filtering; 3-octave sky clouds; 1024 px soft shadow map with a tighter shadow camera that is refreshed every second frame.
   - PBR texture sets are 512 px JPGs (1.6 MB total) to keep memory and APK size down.
   - The minimap is pre-rendered once and redrawn every fourth frame on phones.
   - Any device can force the full-quality path with `?hq=1` in the URL.
@@ -90,7 +90,7 @@ The debug APK is written to:
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-A debug APK built from this revision is also saved at [`artifacts/hub-dam-colony-debug.apk`](artifacts/hub-dam-colony-debug.apk) (18.6 MiB; the 3D models add about 22 MB inside the app). It is signed with the Android debug key and is for testing only, not for Play Store release.
+A debug APK built from this revision is also saved at [`artifacts/hub-dam-colony-debug.apk`](artifacts/hub-dam-colony-debug.apk) (13.6 MiB; the 3D models add about 22 MB inside the app). It is signed with the Android debug key and is for testing only, not for Play Store release.
 
 Install it on a phone with USB debugging enabled:
 
@@ -161,21 +161,22 @@ The colony is an interpretation for gameplay, not a survey-accurate copy. Buildi
 
 ## Checks performed
 
-- `npm run build` passes with Vite 8.4.5 (741.68 kB JS, 196.62 kB gzip; 7.43 kB CSS).
+- `npm run build` passes with Vite 8.4.5 (744.64 kB JS, 197.79 kB gzip, `index-DQKiFj7B.js`; 7.43 kB CSS).
 - The game was loaded in a cloud Chromium browser (software WebGL, about 2-4 fps) in both phone mode (`?touch=1`) and full-quality mode (`?hq=1`) with no JavaScript errors. Screenshots checked: [bazaar start view](screenshots/bazaar.png), [touch controls overlay](screenshots/touch-controls.png) and [phone-mode streaming view](screenshots/mobile-streaming.png).
-- Standing idle test: the baked 24 s idle clip plays at weight 1 while standing, the hips stay near rest and the head/arm bones change smoothly over time; the character stays upright in screenshots at 3 s, 7 s and 11 s.
+- Standing idle test: the baked 48 s idle clip plays at weight 1 while standing. Close-up screenshots checked in the cloud browser: calm straight stand at 0.2 s, head turned left at 8.3 s and right at 9.3 s, right hand at the head scratching at 15.8 s, both hands on the shirt hem tugging it down at 23.3 s, and upper body plus head turned back over the shoulder at 31.6 s. Every stop resets the idle to 0 s, so he first stands straight and the AFK actions start after about 7 s of standing still.
 - Logic test using the in-page simulation helper (`window.__game.press` + `window.__game.simulate`): walk reaches 3.25 m/s with walk weight 1, holding Shift reaches 6.7 m/s with run weight 1, releasing returns to idle (idle weight 1), and Jump goes airborne (about 1.14 m) and lands.
 - Touch test with touch mode forced (`?touch=1`): synthetic touch pointer events on the joystick walked at 3.25 m/s and moved the knob, holding `RUN` reached 6.7 m/s with run weight 1, releasing stopped and cleared the active state, and `JUMP` went airborne and landed.
-- Streaming test: the phone profile has 161 stream items (76 world cells, 47 tree cells, 23 power poles, 15 vehicles). At the bazaar, 50 cells were loaded at once and the rest streamed in over the next seconds (103 cells after the area fills in); after teleporting to Home (about 95 m away), 11 far cells were unloaded and the home cells loaded (101 loaded, settled at 117 draw calls and 116k triangles). The adaptive resolution keeps the pixel ratio at 1.0 or above in the software renderer (about 1-4 fps here).
+- Streaming test: the phone profile has 161 stream items (76 world cells, 47 tree cells, 23 power poles, 15 vehicles). At the bazaar, 50 cells were loaded at once and the rest streamed in over the next seconds (103 cells after the area fills in); after teleporting to Home (about 95 m away), 11 far cells were unloaded and the home cells loaded (101 loaded, settled at 117 draw calls and 116k triangles). The adaptive resolution keeps the pixel ratio at 1.25 or above in the software renderer (about 1-4 fps here).
 - `npx cap sync android` copied the new bundle (including `public/models/` and `public/textures/`) into `android/app/src/main/assets/public/`.
-- `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain used: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 37.0.0, Gradle 9.8.2. The debug APK is 19,556,240 bytes (18.6 MiB).
-- `aapt2 dump badging` reports package `com.hubdam.colony`, target SDK 37. `apksigner verify` reports **Verifies** with APK Signature Scheme v2 (debug key). The APK zip lists the new bundle `assets/public/assets/index-DXk4tfm2.js`, the simplified `player.glb` (3.7 MB) and `power-pole.glb` (0.7 MB).
+- `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain used: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 37.0.0, Gradle 9.8.2. The debug APK is 14,272,234 bytes (13.6 MiB).
+- `aapt2 dump badging` reports package `com.hubdam.colony`, target SDK 37. `apksigner verify` reports **Verifies** with APK Signature Scheme v2 (debug key). The APK zip lists the new bundle `assets/public/assets/index-DQKiFj7B.js`, the simplified `player.glb` (3.7 MB) and `power-pole.glb` (0.7 MB).
+- Phone-emulated graphics check (headless Chromium, `844 × 390` viewport, device pixel ratio 2, touch forced): the phone profile starts at pixel ratio 2.0, anti-aliasing is on, and the software renderer's low frame rate lowered it to the 1.25 floor as designed (146-243 draw calls, 203k-407k triangles, 48-56 loaded cells). Screenshots checked: [phone-mode streaming view](screenshots/mobile-streaming.png) and [phone-mode head-scratch idle](screenshots/mobile-afk-scratch.png).
 
 ## Not verified here
 
 - **The APK was not installed or run on a phone or Android emulator.** No Android device was attached to this workspace, so install, touch feel, WebView behaviour, thermals and real frame rate still need a device test.
 - **No real-hardware performance measurement.** The cloud browser uses software rendering (about 2-4 fps), which says nothing about phone speed. The scene counters and streaming behaviour were checked there, but the real frame rate, thermals, battery use and how the 150 m draw distance looks on a phone screen still need a device test.
-- **The phone-landscape layout at `844 × 390` was not re-captured after the redesign.** The touch overlay was checked at the cloud preview size (about `1024 × 693`); confirm the HUD and joystick placement on a real phone screen.
+- **The emulated phone screen ran in a software renderer, so the higher pixel ratio and MSAA were only seen at the 1.25 fallback floor (up to 2.0 briefly at load).** The sharpness at 2.0-2.5 on a real phone GPU and the frame rate with MSAA on are not measured here.
 - **Only a debug-signed APK exists.** A Play Store release needs your own keystore, signing configuration, and an app bundle.
 
 ## Troubleshooting
