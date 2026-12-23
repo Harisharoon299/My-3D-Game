@@ -7,7 +7,7 @@ export class Minimap {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.size = canvas.width;
-    this.bounds = { minX: -135, maxX: 162, minZ: -252, maxZ: 252 };
+    this.bounds = { minX: -135, maxX: 200, minZ: -252, maxZ: 252 };
     this.scale = 2;
     this.radius = 80; // metres shown on each side
     this.off = document.createElement('canvas');
@@ -39,6 +39,27 @@ export class Minimap {
       ctx.beginPath();
       ctx.ellipse(x, y, 40 + (i % 5) * 16, 26 + (i % 4) * 14, i, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Sea View beach and the sea on the east side
+    const sea = mapData.water || { x1: 176, x2: 200 };
+    ctx.fillStyle = '#e3cd9d';
+    ctx.fillRect(this._wx(150), 0, (sea.x1 - 150) * this.scale, H);
+    ctx.fillStyle = '#2f7fa8';
+    ctx.fillRect(this._wx(sea.x1), 0, W - this._wx(sea.x1), H);
+    ctx.strokeStyle = 'rgba(244, 252, 252, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(this._wx(sea.x1), 0);
+    ctx.lineTo(this._wx(sea.x1), H);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 1;
+    for (let wx = sea.x1 + 6; wx < this.bounds.maxX; wx += 6) {
+      ctx.beginPath();
+      ctx.moveTo(this._wx(wx), 0);
+      ctx.lineTo(this._wx(wx), H);
+      ctx.stroke();
     }
 
     // Fields / open plots
@@ -111,6 +132,10 @@ export class Minimap {
       if (b.type === 'factory') { fill = '#c98d6e'; stroke = '#7a4a33'; }
       if (b.type === 'mosque') { fill = '#f5f1e6'; stroke = '#4d8c6b'; }
       if (b.type === 'construction') { fill = '#cfc4b2'; stroke = '#8a8172'; }
+      if (b.type === 'market') { fill = '#c06a4a'; stroke = '#6f2f1c'; }
+      if (b.type === 'mazar') { fill = '#fbf9f2'; stroke = '#8a9a8c'; }
+      if (b.type === 'tower') { fill = '#6f93b4'; stroke = '#2f4f6b'; }
+      if (b.type === 'monument') { fill = '#b9bfc5'; stroke = '#5f666c'; }
       ctx.fillStyle = fill;
       ctx.strokeStyle = stroke;
       ctx.lineWidth = 1.2;
@@ -130,10 +155,16 @@ export class Minimap {
       ctx.fillStyle = color;
       ctx.fillText(text, this._wx(x), this._wz(z));
     };
-    label('KARAM CERAMICS', 62, -84, '#fff3dc', 11);
-    label('BAZAAR', 14, -68, '#fff3dc', 10);
-    label('JAMIA MASJID', -85, 22, '#fff8e8', 10);
-    label('HUB DAM RD', 100, 10, '#fff3dc', 11);
+    label('BURNS ROAD', 27, -62, '#fff3dc', 10);
+    label('BURNS ROAD', -60, -152, '#fff3dc', 9);
+    label('KORANGI IND.', 58, -90, '#fff3dc', 10);
+    label('JAMIA MASJID', -85, 6, '#fff8e8', 10);
+    label('SHAHRAH-E-FAISAL', 98, -22, '#fff3dc', 10);
+    for (const lm of mapData.landmarks || []) {
+      const size = lm.kind === 'tower' ? 9 : 10;
+      const ly = lm.kind === 'mazar' ? lm.z : lm.z - 1.5;
+      label(lm.name, lm.x, ly, '#fff8e8', size);
+    }
 
     // Home pin
     const hx = this._wx(mapData.home.x);
@@ -159,7 +190,7 @@ export class Minimap {
     label('HOME', mapData.home.x, mapData.home.z + 8.5, '#d8e8ff', 10);
   }
 
-  draw(playerX, playerZ, facing) {
+  draw(playerX, playerZ, facing, npcDots = null) {
     const ctx = this.ctx;
     const S = this.size;
     const half = S / 2;
@@ -182,6 +213,22 @@ export class Minimap {
     const dy = sy0 - (pz - half);
     if (sx1 > sx0 && sy1 > sy0) {
       ctx.drawImage(this.off, sx0, sy0, sx1 - sx0, sy1 - sy0, dx, dy, sx1 - sx0, sy1 - sy0);
+    }
+
+    // local people near the player
+    if (npcDots && npcDots.length) {
+      ctx.fillStyle = '#ffb347';
+      ctx.strokeStyle = 'rgba(30, 20, 10, 0.8)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < npcDots.length; i += 2) {
+        const dx = this._wx(npcDots[i]) - (px - half);
+        const dy = this._wz(npcDots[i + 1]) - (pz - half);
+        if (dx < 3 || dx > S - 3 || dy < 3 || dy > S - 3) continue;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
     // subtle vignette

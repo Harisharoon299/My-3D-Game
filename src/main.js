@@ -8,6 +8,7 @@ import { buildWorld } from './layout.js';
 import { createPlayer } from './Player.js';
 import { Minimap } from './Minimap.js';
 import { Streamer } from './Streamer.js';
+import { KarachiNpcs } from './Npcs.js';
 
 const loadingEl = document.getElementById('loading');
 const loadingText = document.getElementById('loadingText');
@@ -46,7 +47,7 @@ function qualityTier(name) {
       maxDpr: Math.min(deviceDpr, 1), floorDpr: 0.75,
       draw: 85, fogNear: 34, fogFar: 100, far: 320,
       shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
-      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2,
+      minimapEvery: 6, budget: 2, snapBudget: 36, aniso: 2, npc: 7,
     };
   }
   if (name === 'high') {
@@ -58,7 +59,7 @@ function qualityTier(name) {
       fogNear: isHandset ? 55 : 150, fogFar: isHandset ? 170 : 800,
       far: isHandset ? 460 : 1800,
       shadow: 2048, shadowRefresh: isHandset ? 2 : 1, skyOct: 4, pbrMaps: true,
-      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8,
+      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 18,
     };
   }
   return {
@@ -69,7 +70,7 @@ function qualityTier(name) {
     fogNear: isHandset ? 46 : 90, fogFar: isHandset ? 138 : 280,
     far: isHandset ? 380 : 600,
     shadow: 1024, shadowRefresh: 2, skyOct: 3, pbrMaps: true,
-    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4,
+    minimapEvery: 4, budget: 2, snapBudget: 48, aniso: 4, npc: 12,
   };
 }
 function initialQuality() {
@@ -84,13 +85,18 @@ function initialQuality() {
   return isHandset ? 'medium' : 'high';
 }
 let quality = qualityTier(initialQuality());
+// A tier chosen from the URL or the gear panel is locked. Otherwise the game
+// steps the tier down by itself if the device cannot keep up (see frame loop).
+let manualQuality =
+  QUALITY_NAMES.includes((params.get('quality') || '').toLowerCase()) || params.get('hq') === '1' || params.get('hq') === '0';
+let autoStepNote = '';
 
 if (isTouch) document.body.classList.add('touch');
 
 const WALK_SPEED = 3.25;
 const RUN_SPEED = 6.7;
 const PLAYER_RADIUS = 0.42;
-const WORLD_BOUNDS = { minX: -128, maxX: 154, minZ: -242, maxZ: 238 };
+const WORLD_BOUNDS = { minX: -128, maxX: 182, minZ: -242, maxZ: 238 };
 
 const damp = THREE.MathUtils.damp;
 const clamp = THREE.MathUtils.clamp;
@@ -211,8 +217,8 @@ async function init() {
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   sky.name = 'sky';
-  // when the camera far plane is closer, keep the sky sphere inside it
-  sky.scale.setScalar(quality.far < 1000 ? 0.4 : 1);
+  // keep the sky sphere just inside the camera far plane on every tier
+  sky.scale.setScalar(Math.min(1, (quality.far * 0.8) / 1000));
   scene.add(sky);
 
   // Bake the sky and ground into an environment map so glass, paint and metal reflect the real sky.
@@ -259,7 +265,7 @@ async function init() {
   scene.add(sun.target);
   const sunOffset = new THREE.Vector3(-42, 64, 36);
 
-  loadingText.textContent = 'Loading street textures and 3D models...';
+  loadingText.textContent = 'Loading Karachi street textures and 3D models...';
   await nextFrame();
 
   const textures = await createTextures(renderer.capabilities.getMaxAnisotropy(), quality.aniso);
@@ -274,15 +280,17 @@ async function init() {
     snapBudget: quality.snapBudget,
   });
 
-  loadingText.textContent = 'Building houses, roads and planting trees...';
+  loadingText.textContent = 'Building Karachi streets, landmarks and people...';
   await nextFrame();
   const [world, player] = await Promise.all([
     buildWorld(scene, textures, materials, timeUniform, streamer),
     createPlayer(scene),
   ]);
   const minimap = new Minimap(minimapCanvas, world.mapData);
+  const npcs = new KarachiNpcs(scene);
+  npcs.setMaxActive(quality.npc);
 
-  loadingText.textContent = 'Opening the streets...';
+  loadingText.textContent = 'Opening the streets of Karachi...';
   await nextFrame();
 
   // ---------------------------------------------------------------------------
@@ -657,7 +665,7 @@ async function init() {
       if (name !== lastLocation) {
         lastLocation = name;
         locationEl.textContent = name;
-        const discoverable = ['Hub Dam Road', 'Colony Bazaar', 'Karam Ceramics Factory', 'Jamia Masjid', 'The Orchard', 'Open Fields'];
+        const discoverable = ['Burns Road', 'Empress Market', 'Mazar-e-Quaid', 'Teen Talwar, Clifton', 'Sea View, Clifton', 'Habib Bank Plaza', 'Korangi Industrial Area', 'Jamia Masjid', 'Shahrah-e-Faisal'];
         if (started && elapsed > 1.5 && discoverable.includes(name) && !visited.has(name)) {
           visited.add(name);
           showToast(`Discovered: ${name}`);
@@ -671,10 +679,10 @@ async function init() {
     if (!objectiveDone) {
       const nearHome = Math.hypot(state.pos.x - (-63.4), state.pos.z - (-35)) < 4.5;
       if (nearHome && elapsed > 2.0) {
-        objectiveText.textContent = 'Welcome home. The colony is yours to explore.';
+        objectiveText.textContent = 'Welcome home. Karachi is yours to explore.';
         objectiveDone = true;
         visited.add('Home');
-        showToast('Home reached. Phase 1 is ready to explore.', 3.2);
+        showToast('Home reached. Karachi is yours to explore.', 3.2);
         setTimeout(() => objectiveEl.classList.add('fade'), 3200);
       } else if (state.speed > 1 && elapsed > 11) {
         objectiveEl.classList.add('fade');
@@ -682,7 +690,7 @@ async function init() {
     }
     if (elapsed > 13) desktopHint.classList.add('fade');
 
-    if (frameNo % quality.minimapEvery === 0) minimap.draw(state.pos.x, state.pos.z, state.facing);
+    if (frameNo % quality.minimapEvery === 0) minimap.draw(state.pos.x, state.pos.z, state.facing, npcs.getDots());
   }
 
   // ---------------------------------------------------------------------------
@@ -705,6 +713,8 @@ async function init() {
   fpsTime = lastTime;
   let lowFpsStreak = 0;
   let highFpsStreak = 0;
+  let autoLowChecks = 0;
+  let startedAt = 0;
 
   // ---------------------------------------------------------------------------
   // Graphics quality: apply a tier live (no page reload). The gear button calls
@@ -743,7 +753,7 @@ async function init() {
     scene.fog.far = quality.fogFar;
     camera.far = quality.far;
     camera.updateProjectionMatrix();
-    sky.scale.setScalar(quality.far < 1000 ? 0.4 : 1);
+    sky.scale.setScalar(Math.min(1, (quality.far * 0.8) / 1000));
     streamer.loadRadius = quality.draw;
     streamer.unloadRadius = quality.draw + 36;
     streamer.budget = quality.budget;
@@ -776,6 +786,8 @@ async function init() {
       cam.updateProjectionMatrix();
       sun.shadow.radius = high ? 2.4 : 1.6;
     }
+    // How many local people are drawn and animated.
+    npcs.setMaxActive(quality.npc);
     // Normal and roughness maps, plus texture filtering.
     for (const m of Object.values(materials)) tuneMaterial(m, quality.pbrMaps, shadowChanged);
     scene.traverse((o) => {
@@ -809,6 +821,8 @@ async function init() {
     sky.position.copy(camera.position);
     timeUniform.value = elapsed;
     world.update(elapsed);
+    // local people walk, work and talk in Urdu while the player is near them
+    npcs.update(dt, elapsed, state.pos.x, state.pos.z);
     // stream cells in as the player moves, and release cells left far behind
     streamer.update(state.pos.x, state.pos.z, dt, false);
 
@@ -819,7 +833,9 @@ async function init() {
     sun.target.position.set(sx, 0, sz);
     sun.target.updateMatrixWorld();
     if (quality.shadow > 0 && quality.shadowRefresh > 1) {
-      renderer.shadowMap.needsUpdate = frameNo % quality.shadowRefresh === 0;
+      // Always draw the shadow map on the first frames, before the manual
+      // refresh schedule starts, so every material compiles with a ready map.
+      renderer.shadowMap.needsUpdate = frameNo <= 2 || frameNo % quality.shadowRefresh === 0;
     }
 
     updateHud(dt);
@@ -855,10 +871,25 @@ async function init() {
           highFpsStreak = 0;
         }
       }
+
+      // Automatic quality drop: a slow device is moved down a tier instead of
+      // leaving the player on a laggy setting. A manual pick from the gear panel
+      // (or a URL tier) is never overridden.
+      if (fps < 24) autoLowChecks++;
+      else autoLowChecks = 0;
+      if (!manualQuality && autoLowChecks >= 3 && quality.name !== 'low' && startedAt > 0 && now - startedAt > 5000) {
+        autoLowChecks = 0;
+        const next = quality.name === 'high' ? 'medium' : 'low';
+        applyQuality(next, { persist: false });
+        autoStepNote = next;
+        refreshQualityUi();
+        showToast(`Auto graphics: ${quality.label} for smooth play`, 2.6);
+      }
     }
 
     if (!started) {
       started = true;
+      startedAt = now;
       lastLocation = world.getLocationName(state.pos.x, state.pos.z);
       locationEl.textContent = lastLocation;
       loadingEl.classList.add('done');
@@ -904,6 +935,10 @@ async function init() {
         drawDistance: quality.draw,
         quality: quality.name,
         lowPower: quality.name !== 'high',
+        manualQuality,
+        autoQuality: autoStepNote || null,
+        npcs: npcs.getStats(),
+        landmarks: world.mapData.landmarks.map((l) => l.name),
       };
     },
     teleport(x, z, yaw = state.yaw) {
@@ -947,6 +982,7 @@ async function init() {
     camera,
     renderer,
     player,
+    npcs,
   };
 
   // ---------------------------------------------------------------------------
@@ -957,9 +993,9 @@ async function init() {
   const qualityNote = document.getElementById('qualityNote');
   const qualityBtns = [...document.querySelectorAll('.quality-option')];
   const qualityNotes = {
-    low: 'Fastest. Shorter view, no shadows, lower resolution.',
-    medium: 'Balanced. Smooth on most phones.',
-    high: 'Best look. Full view, sharper shadows, highest resolution.',
+    low: 'Fastest. Shorter view, no shadows, lower resolution, fewer people.',
+    medium: 'Balanced. Smooth on most phones. Drops to Low by itself if needed.',
+    high: 'Best look. Full view, sharper shadows, highest resolution, more people.',
   };
   function refreshQualityUi() {
     for (const b of qualityBtns) b.classList.toggle('active', b.dataset.quality === quality.name);
@@ -978,6 +1014,7 @@ async function init() {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       const name = b.dataset.quality;
+      manualQuality = true;
       if (name === quality.name) return;
       applyQuality(name);
       refreshQualityUi();
@@ -1000,7 +1037,7 @@ async function init() {
 }
 
 init().catch((err) => {
-  console.error('Failed to start Hub Dam Colony', err);
+  console.error('Failed to start Karachi City', err);
   loadingText.textContent = `Could not start the game: ${err?.message || err}`;
   const loader = loadingEl.querySelector('.loader');
   if (loader) loader.style.display = 'none';

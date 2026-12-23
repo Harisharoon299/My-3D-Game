@@ -51,6 +51,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     fields: [],
     trees: [],
     vehicles: [],
+    landmarks: [],
+    water: { x1: 176, x2: 900 },
     home: { x: -63.4, z: -35.0 },
   };
   const trees = [];
@@ -193,22 +195,24 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   // ---------------------------------------------------------------------------
   // Roads
   // ---------------------------------------------------------------------------
+  // Karachi street plan: the colony grid becomes the old city, with Shahrah-e-Faisal
+  // on the east side, Empress Market, Mazar-e-Quaid, Teen Talwar and Sea View.
   const ROADS = [
-    { name: 'Hub Dam Road', x1: 92, z1: -250, x2: 92, z2: 250, width: 13.5, main: true, sw: 2.0 },
-    { name: 'North Outer Road', x1: -104, z1: -214, x2: 92, z2: -214, width: 6.0, sw: 1.0 },
-    { name: 'North Colony Road', x1: -104, z1: -160, x2: 92, z2: -160, width: 6.4, sw: 1.05 },
-    { name: 'West Colony Road', x1: -100, z1: -214, x2: -100, z2: -10, width: 6.0, sw: 1.0 },
-    { name: 'E1 Street', x1: -60, z1: -214, x2: -60, z2: -10, width: 5.6, sw: 1.0 },
-    { name: 'E2 Street', x1: -16, z1: -214, x2: -16, z2: 48, width: 5.6, sw: 1.0 },
-    { name: 'E3 Street', x1: 28, z1: -214, x2: 28, z2: 168, width: 6.2, sw: 1.1 },
-    { name: 'Factory Lane', x1: 28, z1: -118, x2: 92, z2: -118, width: 5.6, sw: 1.0 },
-    { name: 'S1 Street', x1: -60, z1: -88, x2: 28, z2: -88, width: 5.2, sw: 0.95 },
-    { name: 'Central Road', x1: -100, z1: -10, x2: 28, z2: -10, width: 6.2, sw: 1.05 },
-    { name: 'Mid Road', x1: -100, z1: 48, x2: 28, z2: 48, width: 5.8, sw: 1.0 },
-    { name: 'Lower West Street', x1: -72, z1: 48, x2: -72, z2: 162, width: 5.2, sw: 0.95 },
-    { name: 'Lower East Street', x1: -20, z1: 48, x2: -20, z2: 122, width: 5.2, sw: 0.95 },
-    { name: 'South Colony Road', x1: -72, z1: 122, x2: 28, z2: 122, width: 5.6, sw: 1.0 },
-    { name: 'South Lane', x1: -72, z1: 162, x2: -14, z2: 162, width: 4.8, sw: 0.9 },
+    { name: 'Shahrah-e-Faisal', x1: 92, z1: -250, x2: 92, z2: 250, width: 13.5, main: true, sw: 2.0 },
+    { name: 'Karachi Northern Bypass', x1: -104, z1: -214, x2: 92, z2: -214, width: 6.0, sw: 1.0 },
+    { name: 'Korangi Road', x1: -104, z1: -160, x2: 92, z2: -160, width: 6.4, sw: 1.05 },
+    { name: 'Lyari Link Road', x1: -100, z1: -214, x2: -100, z2: -10, width: 6.0, sw: 1.0 },
+    { name: 'Burns Road', x1: -60, z1: -214, x2: -60, z2: -10, width: 5.6, sw: 1.0 },
+    { name: 'M.A. Jinnah Road', x1: -16, z1: -214, x2: -16, z2: 48, width: 5.6, sw: 1.0 },
+    { name: 'I.I. Chundrigar Road', x1: 28, z1: -214, x2: 28, z2: 168, width: 6.2, sw: 1.1 },
+    { name: 'Korangi Industrial Road', x1: 28, z1: -118, x2: 92, z2: -118, width: 5.6, sw: 1.0 },
+    { name: 'Zaibunnisa Street', x1: -60, z1: -88, x2: 28, z2: -88, width: 5.2, sw: 0.95 },
+    { name: 'Jinnah Avenue', x1: -100, z1: -10, x2: 28, z2: -10, width: 6.2, sw: 1.05 },
+    { name: 'Clifton Road', x1: -100, z1: 48, x2: 28, z2: 48, width: 5.8, sw: 1.0 },
+    { name: 'Bath Island Road', x1: -72, z1: 48, x2: -72, z2: 162, width: 5.2, sw: 0.95 },
+    { name: 'Saddar Road', x1: -20, z1: 48, x2: -20, z2: 122, width: 5.2, sw: 0.95 },
+    { name: 'Sea View Road', x1: -72, z1: 122, x2: 28, z2: 122, width: 5.6, sw: 1.0 },
+    { name: 'Beach Avenue', x1: -72, z1: 162, x2: -14, z2: 162, width: 4.8, sw: 0.9 },
   ];
 
   function isHorizontal(r) {
@@ -355,7 +359,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     for (let s = -len / 2 + 2.0; s + 2.0 < len / 2 - 1.0; s += 5.6) {
       builder.box('paint', 0.1, 0.012, 2.0, { x: 0, y: 0.041, z: s + 1.0, color: 0xdad4c4 }, parent);
     }
-    mapData.roads.push({ x1, z1, x2, z2, width, main: false, name: 'Old Mill Link' });
+    mapData.roads.push({ x1, z1, x2, z2, width, main: false, name: 'Clifton Bridge Link' });
   }
 
   // ---------------------------------------------------------------------------
@@ -1084,11 +1088,17 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     wires.name = 'overhead-wires';
     scene.add(wires);
 
-    // Street name sign near the start position
-    const signParent = plotMatrix(83.15, -52, 0);
-    for (const ox of [-1.35, 1.35]) builder.cyl('metal', 0.05, 0.06, 3.45, 6, { x: 83.15 + ox, y: 1.725, z: -52, color: 0x7f878c });
-    builder.box('paint', 3.5, 0.86, 0.08, { x: 83.15, y: 3.1, z: -52.02, color: 0x0e4d30 });
-    addSign(textures.signs.hubRoad, signParent, 0, 3.1, 0.05, 3.34, 0.72, 0);
+    // Street name sign near the start position (Burns Road, at the bazaar corner)
+    const signX = 23.3, signZ = -45.6;
+    const signParent = plotMatrix(signX, signZ, 0);
+    for (const ox of [-0.95, 0.95]) builder.cyl('metal', 0.05, 0.06, 3.45, 6, { x: signX + ox, y: 1.725, z: signZ, color: 0x7f878c });
+    builder.box('paint', 2.5, 0.72, 0.08, { x: signX, y: 3.1, z: signZ - 0.02, color: 0x0e4d30 });
+    addSign(textures.signs.hubRoad, signParent, 0, 3.1, 0.05, 2.4, 0.6, 0);
+
+    // Shahrah-e-Faisal name board on the main road
+    for (const ox of [-1.7, 1.7]) builder.cyl('metal', 0.05, 0.06, 3.7, 6, { x: 84.4 + ox, y: 1.85, z: 30, color: 0x7f878c });
+    builder.box('paint', 3.8, 0.8, 0.08, { x: 84.4, y: 3.3, z: 29.98, color: 0x0e4d30 });
+    addSign(textures.signs.shahrahFaisal, plotMatrix(84.4, 30, 0), 0, 3.3, 0.05, 3.6, 0.66, 0);
 
     // --- small street props that add life to the bazaar and shop fronts ---
     // public bench
@@ -1127,6 +1137,309 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
       builder.cyl('paint', 0.27, 0.19, 0.5, 12, { x: px, y: 0.25, z: pz, color: 0xa85e3c });
       builder.cyl('paint', 0.3, 0.3, 0.07, 12, { x: px, y: 0.5, z: pz, color: 0x8f4b2d });
       builder.sphere('hills', 0.34, 8, 6, { x: px, y: 0.78, z: pz, sy: 0.8, color: 0x3f6a2e });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Karachi landmarks
+  // ---------------------------------------------------------------------------
+  function addPalm(x, z, s = 1) {
+    const h = 5.6 * s;
+    const lean = 0.07;
+    builder.cyl('wood', 0.1 * s, 0.17 * s, h, 7, { x, y: h / 2, z, rz: lean, uv: 1.2, color: 0x9a8464 });
+    const topX = x - Math.sin(lean) * h;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * PI * 2 + x * 0.3;
+      builder.box('hills', 0.5, 0.055, 2.5 * s, {
+        x: topX + Math.sin(a) * 1.05 * s, y: h - 0.12 + (k % 2) * 0.1, z: z + Math.cos(a) * 1.05 * s,
+        ry: a, rx: 0.42, color: k % 2 ? 0x4d7a39 : 0x5c8a43,
+      });
+    }
+    builder.sphere('hills', 0.34 * s, 8, 6, { x: topX, y: h - 0.2, z, color: 0x4a6b32 });
+    addWorldCollider(x, z, 0.55, 0.55, 3, 'prop');
+  }
+
+  // Empress Market, Saddar: red sandstone hall with arched bays and a clock tower.
+  function addEmpressMarket({ x, z }) {
+    const parent = plotMatrix(x, z, 0);
+    const stone = 0xa9563a, stoneDark = 0x8a3f2a, trim = 0xcbb89a, dark = 0x3a2418;
+    const w = 24, d = 15, h = 8.2;
+    builder.box('concrete', w + 1.6, 0.5, d + 1.6, { x: 0, y: 0.25, z: 0, uv: 1.8, color: 0xb3a48c }, parent);
+    builder.box('brick', w, h, d, { x: 0, y: 0.5 + h / 2, z: 0, uv: 2.2, color: stone }, parent);
+    builder.box('concrete', w + 0.5, 0.4, d + 0.5, { x: 0, y: 0.5 + h + 0.2, z: 0, uv: 1.8, color: trim }, parent);
+    builder.box('roof', w + 0.2, 0.3, d + 0.2, { x: 0, y: 0.5 + h + 0.55, z: 0, uv: 2.4, color: 0xc6b8a2 }, parent);
+    const topY = 0.5 + h + 0.7;
+    builder.box('brick', w + 0.5, 0.9, 0.3, { x: 0, y: topY + 0.45, z: d / 2 - 0.15, uv: 2.0, color: stoneDark }, parent);
+    builder.box('brick', w + 0.5, 0.9, 0.3, { x: 0, y: topY + 0.45, z: -d / 2 + 0.15, uv: 2.0, color: stoneDark }, parent);
+    builder.box('brick', 0.3, 0.9, d + 0.2, { x: w / 2 - 0.15, y: topY + 0.45, z: 0, uv: 2.0, color: stoneDark }, parent);
+    builder.box('brick', 0.3, 0.9, d + 0.2, { x: -w / 2 + 0.15, y: topY + 0.45, z: 0, uv: 2.0, color: stoneDark }, parent);
+    // arched bays along the front (+Z)
+    for (let i = 0; i < 7; i++) {
+      const ax = -w / 2 + 2.0 + i * ((w - 4.0) / 6);
+      builder.box('paint', 2.0, 4.0, 0.14, { x: ax, y: 0.5 + 2.25, z: d / 2 + 0.02, color: dark }, parent);
+      builder.cyl('paint', 1.0, 1.0, 0.16, 14, { x: ax, y: 0.5 + 4.25, z: d / 2 + 0.02, rx: HALF_PI, color: dark }, parent);
+      builder.box('concrete', 0.34, 4.9, 0.24, { x: ax - 1.17, y: 0.5 + 2.55, z: d / 2 + 0.05, uv: 1.4, color: trim }, parent);
+      builder.box('concrete', 0.34, 4.9, 0.24, { x: ax + 1.17, y: 0.5 + 2.55, z: d / 2 + 0.05, uv: 1.4, color: trim }, parent);
+    }
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const az = -d / 2 + 2.4 + i * ((d - 4.8) / 3);
+        builder.box('paint', 0.14, 3.6, 1.7, { x: sx * (w / 2 + 0.02), y: 0.5 + 2.2, z: az, color: dark }, parent);
+      }
+    }
+    for (let s = 0; s < 3; s++) {
+      builder.box('concrete', 10 - s * 1.2, 0.2, 1.1, { x: 0, y: 0.1 + (2 - s) * 0.2, z: d / 2 + 1.4 - s * 0.3, uv: 1.6, color: 0xbdb09a }, parent);
+    }
+    // clock tower
+    const tw = 6.4, th = 24;
+    builder.box('brick', tw + 0.8, 1.2, tw + 0.8, { x: 0, y: 0.5 + h + 0.6, z: 2.2, uv: 2.0, color: stoneDark }, parent);
+    builder.box('brick', tw, th, tw, { x: 0, y: 0.5 + h + th / 2, z: 2.2, uv: 2.2, color: stone }, parent);
+    for (const by of [11.5, 16.5, 21.5]) {
+      builder.box('concrete', tw + 0.5, 0.4, tw + 0.5, { x: 0, y: 0.5 + by, z: 2.2, uv: 1.6, color: trim }, parent);
+    }
+    const clockY = 0.5 + h + th - 4.2;
+    for (const [dx, dz, ry] of [[0, 1, 0], [0, -1, PI], [1, 0, HALF_PI], [-1, 0, -HALF_PI]]) {
+      const cx = dx * (tw / 2 + 0.03), cz = 2.2 + dz * (tw / 2 + 0.03);
+      builder.box('paint', 2.9, 2.9, 0.12, { x: cx, y: clockY, z: cz, ry, color: 0x23303a }, parent);
+      builder.cyl('paint', 1.26, 1.26, 0.14, 20, {
+        x: cx + dx * 0.05, y: clockY, z: cz + dz * 0.05,
+        rx: dz ? HALF_PI : 0, rz: dx ? HALF_PI : 0, color: 0xf4efe0,
+      }, parent);
+      const tx = dz, tz = -dx; // tangent along the face
+      builder.box('paint', 0.12, 0.9, 0.06, { x: cx + dx * 0.15 + tx * 0.22, y: clockY + 0.3, z: cz + dz * 0.15 + tz * 0.22, ry, rz: -0.6, color: 0x1c1c1c }, parent);
+      builder.box('paint', 0.1, 0.68, 0.06, { x: cx + dx * 0.15 - tx * 0.26, y: clockY + 0.2, z: cz + dz * 0.15 - tz * 0.26, ry, rz: 0.9, color: 0x1c1c1c }, parent);
+    }
+    const capY = 0.5 + h + th;
+    builder.cyl('brick', 3.0, 3.3, 2.6, 12, { x: 0, y: capY + 1.3, z: 2.2, color: stoneDark }, parent);
+    builder.cyl('concrete', 3.5, 3.3, 0.35, 12, { x: 0, y: capY + 2.75, z: 2.2, color: trim }, parent);
+    builder.sphere('paint', 2.55, 16, 10, { x: 0, y: capY + 2.9, z: 2.2, sy: 1.15, thetaLength: HALF_PI, color: 0x4b8c7a }, parent);
+    builder.cyl('metal', 0.07, 0.07, 2.4, 6, { x: 0, y: capY + 6.8, z: 2.2, color: 0xd8b25a }, parent);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const tx = sx * (w / 2 - 0.7), tz = sz * (d / 2 - 0.7);
+      builder.cyl('brick', 1.15, 1.3, 10.5, 10, { x: tx, y: 0.5 + 5.25, z: tz, color: stone }, parent);
+      builder.cyl('concrete', 1.5, 1.35, 0.35, 10, { x: tx, y: 0.5 + 10.6, z: tz, color: trim }, parent);
+      builder.sphere('paint', 1.2, 10, 7, { x: tx, y: 0.5 + 10.75, z: tz, sy: 1.2, thetaLength: HALF_PI, color: 0x4b8c7a }, parent);
+      builder.cyl('metal', 0.04, 0.04, 1.2, 5, { x: tx, y: 0.5 + 12.3, z: tz, color: 0xd8b25a }, parent);
+    }
+    builder.box('paint', 9.2, 1.3, 0.16, { x: 0, y: 0.5 + h - 0.75, z: d / 2 + 0.16, color: 0x3a1c12 }, parent);
+    addSign(textures.signs.empress, parent, 0, 0.5 + h - 0.75, d / 2 + 0.26, 8.8, 1.1, 0);
+    addCollider(parent, 0, 0, w + 1.6, d + 1.6, 0.5 + h + 0.9, 'house');
+    addCollider(parent, 0, 2.2, tw + 0.8, tw + 0.8, capY + 7.5, 'house');
+    mapData.buildings.push({ x, z, w: w + 2, d: d + 2, rot: 0, type: 'market' });
+    mapData.landmarks.push({ name: 'EMPRESS MARKET', x, z, kind: 'market' });
+  }
+
+  // Mazar-e-Quaid: white marble platform, domed hall and four minarets.
+  function addMazar({ x, z }) {
+    const parent = plotMatrix(x, z, 0);
+    const white = 0xf4f1e8, shade = 0xe2ddd0, green = 0x2c4a48;
+    builder.box('plasterWhite', 28, 1.5, 28, { x: 0, y: 0.75, z: 0, uv: 4, color: shade }, parent);
+    builder.box('plasterWhite', 28.4, 0.18, 28.4, { x: 0, y: 1.58, z: 0, uv: 3, color: white }, parent);
+    for (const [sx, sz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      for (let i = 0; i < 4; i++) {
+        const off = 14.2 + i * 0.5;
+        if (sz) builder.box('plasterWhite', 7 - i * 0.8, 0.34 - i * 0.06, 0.5, { x: 0, y: 0.9 - i * 0.3, z: sz * off, uv: 1.2, color: white }, parent);
+        else builder.box('plasterWhite', 0.5, 0.34 - i * 0.06, 7 - i * 0.8, { x: sx * off, y: 0.9 - i * 0.3, z: 0, uv: 1.2, color: white }, parent);
+      }
+    }
+    const hallW = 15, hallH = 8.4;
+    builder.box('plasterWhite', hallW, hallH, hallW, { x: 0, y: 1.66 + hallH / 2, z: 0, uv: 3, color: white }, parent);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      builder.box('concrete', 1.5, hallH + 0.2, 1.5, { x: sx * (hallW / 2 - 0.3), y: 1.66 + hallH / 2, z: sz * (hallW / 2 - 0.3), uv: 1.6, color: shade }, parent);
+    }
+    builder.box('concrete', hallW + 0.6, 0.45, hallW + 0.6, { x: 0, y: 1.66 + hallH, z: 0, uv: 1.8, color: white }, parent);
+    const roofY = 1.66 + hallH + 0.22;
+    // pointed-arch openings on all four sides
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * PI) / 2;
+      const nx = Math.sin(ang), nz = Math.cos(ang);
+      const sp = plotMatrix(x + nx * (hallW / 2 + 0.04), z + nz * (hallW / 2 + 0.04), ang);
+      for (const off of [-4.4, 0, 4.4]) {
+        builder.box('paint', 2.6, 5.6, 0.16, { x: off, y: 1.66 + 3.3, z: 0.02, color: green }, sp);
+        builder.cyl('paint', 1.3, 1.3, 0.16, 14, { x: off, y: 1.66 + 6.1, z: 0.02, rx: HALF_PI, color: green }, sp);
+        builder.box('concrete', 0.32, 6.2, 0.26, { x: off - 1.46, y: 1.66 + 3.6, z: 0.06, uv: 1.2, color: white }, sp);
+        builder.box('concrete', 0.32, 6.2, 0.26, { x: off + 1.46, y: 1.66 + 3.6, z: 0.06, uv: 1.2, color: white }, sp);
+      }
+    }
+    // drum, dome and finial
+    builder.cyl('plasterWhite', 6.6, 6.9, 2.6, 18, { x: 0, y: roofY + 1.3, z: 0, uv: 2.4, color: white }, parent);
+    builder.cyl('concrete', 7.1, 6.8, 0.3, 18, { x: 0, y: roofY + 2.75, z: 0, color: shade }, parent);
+    builder.sphere('plasterWhite', 6.4, 20, 12, { x: 0, y: roofY + 2.9, z: 0, sy: 1.2, thetaLength: HALF_PI, color: white }, parent);
+    builder.cyl('metal', 0.09, 0.09, 2.2, 6, { x: 0, y: roofY + 2.9 + 7.68 + 1.1, z: 0, color: 0xd8b25a }, parent);
+    builder.torus('metal', 0.45, 0.07, 6, 14, { x: 0, y: roofY + 2.9 + 7.68 + 2.0, z: 0, rz: 0.5, arc: 4.3, color: 0xe0b755 }, parent);
+    // four minarets
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const mx = sx * 11.4, mz = sz * 11.4;
+      builder.box('plasterWhite', 2.4, 2.4, 2.4, { x: mx, y: 1.66 + 0.3, z: mz, uv: 1.6, color: shade }, parent);
+      builder.box('plasterWhite', 1.7, 12.5, 1.7, { x: mx, y: 1.66 + 6.5, z: mz, uv: 2.2, color: white }, parent);
+      builder.box('concrete', 2.7, 0.35, 2.7, { x: mx, y: 1.66 + 12.9, z: mz, uv: 1.4, color: white }, parent);
+      builder.box('concrete', 2.7, 0.8, 2.7, { x: mx, y: 1.66 + 13.4, z: mz, uv: 1.4, color: shade }, parent);
+      builder.cyl('plasterWhite', 0.72, 0.8, 3.4, 10, { x: mx, y: 1.66 + 15.5, z: mz, uv: 1.8, color: white }, parent);
+      builder.cyl('concrete', 1.15, 0.85, 0.28, 10, { x: mx, y: 1.66 + 17.2, z: mz, uv: 1.4, color: shade }, parent);
+      builder.sphere('plasterWhite', 0.95, 10, 7, { x: mx, y: 1.66 + 17.35, z: mz, sy: 1.25, thetaLength: HALF_PI, color: white }, parent);
+      builder.cyl('metal', 0.05, 0.05, 1.5, 5, { x: mx, y: 1.66 + 19.55, z: mz, color: 0xd0ab54 }, parent);
+    }
+    addCollider(parent, 0, 0, 28.6, 28.6, 12, 'house');
+    mapData.buildings.push({ x, z, w: 28.6, d: 28.6, rot: 0, type: 'mazar' });
+    mapData.landmarks.push({ name: 'MAZAR-E-QUAID', x, z, kind: 'mazar' });
+
+    // paved plaza with name board and flag poles on the road side (-Z)
+    builder.box('pavers', 24, 0.1, 20, { x, y: 0.055, z: z - 24, uv: 2.6, color: 0xe3d8c2 });
+    builder.box('concrete', 24.4, 0.34, 0.5, { x, y: 0.17, z: z - 34.2, uv: 1.6, color: 0xcfc5b2 });
+    for (const ox of [-3.4, 3.4]) {
+      builder.box('concrete', 0.6, 5.2, 0.6, { x: x + ox, y: 2.6, z: z - 35.4, uv: 1.5, color: 0xe6dfd0 });
+      builder.box('concrete', 0.8, 0.18, 0.8, { x: x + ox, y: 5.3, z: z - 35.4, uv: 1.4, color: 0xcfc5b2 });
+    }
+    builder.box('paint', 7.6, 1.3, 0.16, { x, y: 4.4, z: z - 35.4, color: 0x0e4f32 });
+    addSign(textures.signs.mazar, plotMatrix(x, z - 35.4, 0), 0, 4.4, -0.14, 7.3, 1.1, PI);
+    // green flag on a tall pole
+    const fx = x - 9.5, fz = z - 31;
+    builder.cyl('metal', 0.07, 0.1, 11, 8, { x: fx, y: 5.5, z: fz, color: 0xc9c6bd });
+    builder.box('paint', 0.05, 1.5, 2.4, { x: fx, y: 10.1, z: fz + 1.25, color: 0x1d6b48 });
+    builder.cyl('paint', 0.26, 0.26, 0.05, 12, { x: fx + 0.04, y: 10.1, z: fz + 1.2, rz: HALF_PI, color: 0xf4f1e8 });
+    addWorldCollider(fx, fz, 0.6, 0.6, 4, 'prop');
+  }
+
+  // Teen Talwar, Clifton: three steel swords on a roundabout island.
+  function addTeenTalwar({ x, z }) {
+    builder.cyl('concrete', 6.4, 6.8, 0.5, 24, { x, y: 0.25, z, uv: 2.0, color: 0xd6cdbb });
+    builder.cyl('pavers', 5.6, 5.6, 0.08, 24, { x, y: 0.54, z, uv: 2.2, color: 0xe0d6c2 });
+    builder.box('concrete', 3.6, 0.5, 3.6, { x, y: 0.83, z, uv: 1.6, color: 0xbfb6a5 });
+    builder.box('concrete', 2.6, 1.1, 2.6, { x, y: 1.63, z, uv: 1.6, color: 0xa9a294 });
+    const metal = 0xb9bfc5, metalDark = 0x8a9096, gold = 0xc9a44e;
+    const sword = (ox, tilt, bladeH) => {
+      const base = 2.2;
+      const sx = x + ox;
+      const topX = sx + Math.sin(tilt) * bladeH;
+      builder.box('metal', 1.5, 0.2, 0.34, { x: sx, y: base + 0.55, z, rz: tilt, color: gold });
+      builder.cyl('metal', 0.14, 0.19, 0.9, 6, { x: sx, y: base + 0.1, z, rz: tilt, color: metalDark });
+      builder.cyl('metal', 0.16, 0.46, bladeH, 4, { x: sx + Math.sin(tilt) * bladeH * 0.5, y: base + 0.65 + bladeH * 0.5, z, rz: tilt, color: metal });
+      builder.cone('metal', 0.16, 0.9, 4, { x: topX, y: base + 0.65 + bladeH + 0.4, z, rz: tilt, color: metal });
+    };
+    sword(-1.55, -0.11, 8.6);
+    sword(1.55, 0.11, 8.6);
+    sword(0, 0, 11.2);
+    addWorldCollider(x, z, 9.5, 9.5, 2.6, 'prop');
+    // name board on the approach from Clifton Road
+    for (const ox of [-2.1, 2.1]) builder.cyl('metal', 0.055, 0.065, 2.5, 6, { x: x + ox, y: 1.25, z: z - 13.5, color: 0x7f878c });
+    builder.box('paint', 4.8, 1.1, 0.1, { x, y: 2.1, z: z - 13.56, color: 0x1a3a2a });
+    addSign(textures.signs.teenTalwar, plotMatrix(x, z - 13.5, 0), 0, 2.1, -0.14, 4.6, 0.95, PI);
+    mapData.buildings.push({ x, z, w: 10, d: 10, rot: 0, type: 'monument' });
+    mapData.landmarks.push({ name: 'TEEN TALWAR', x, z, kind: 'monument' });
+  }
+
+  // Habib Bank Plaza: the tall glass-and-concrete tower on I.I. Chundrigar Road.
+  function addHabibPlaza({ x, z }) {
+    const concrete = 0xd9d6cf, slab = 0xbfbcb4, glassA = 0x3a5d78, glassB = 0x2c4a63;
+    builder.box('concrete', 24, 0.4, 24, { x, y: 0.2, z, uv: 2.0, color: 0xbdb7aa });
+    builder.box('concrete', 20, 6.2, 20, { x, y: 0.4 + 3.1, z, uv: 2.6, color: concrete });
+    for (const [dx, dz, w, d] of [[0, 10.06, 17.4, 0.12], [0, -10.06, 17.4, 0.12], [10.06, 0, 0.12, 17.4], [-10.06, 0, 0.12, 17.4]]) {
+      builder.box('glass', w, 2.6, d, { x: x + dx, y: 0.4 + 3.4, z: z + dz, color: glassB });
+    }
+    // entrance canopy
+    builder.box('metal', 9.0, 0.22, 3.2, { x, y: 4.2, z: z - 11.0, color: 0x9aa0a4 });
+    for (const ox of [-4.2, 4.2]) builder.cyl('metal', 0.14, 0.16, 4.0, 8, { x: x + ox, y: 2.2, z: z - 12.2, color: 0xd6d3cb });
+    // tower shaft: alternating glass curtain wall and concrete spandrels
+    const floors = 16;
+    const y0 = 6.6, fh = 3.12;
+    for (let i = 0; i < floors; i++) {
+      const yb = y0 + i * fh;
+      builder.box('concrete', 13.8, 0.56, 13.8, { x, y: yb + 0.28, z, uv: 2.2, color: slab });
+      builder.box('glass', 12.6, fh - 0.6, 12.6, { x, y: yb + 0.56 + (fh - 0.6) / 2, z, color: i % 2 ? glassA : glassB });
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      builder.box('concrete', 0.9, floors * fh, 0.9, { x: x + sx * 6.15, y: y0 + (floors * fh) / 2, z: z + sz * 6.15, uv: 2.4, color: concrete });
+    }
+    const topY = y0 + floors * fh;
+    builder.box('concrete', 14.6, 1.5, 14.6, { x, y: topY + 0.75, z, uv: 1.8, color: concrete });
+    builder.box('paint', 9.4, 1.3, 0.2, { x, y: topY + 0.8, z: z - 7.36, color: 0x10365f });
+    addSign(textures.signs.habib, plotMatrix(x, z - 7.46, 0), 0, topY + 0.8, 0, 9.0, 1.15, PI);
+    builder.box('paint', 9.4, 1.3, 0.2, { x, y: topY + 0.8, z: z + 7.36, color: 0x10365f });
+    addSign(textures.signs.habib, plotMatrix(x, z + 7.46, 0), 0, topY + 0.8, 0, 9.0, 1.15, 0);
+    builder.cyl('metal', 0.16, 0.24, 9.5, 6, { x, y: topY + 1.5 + 4.75, z, color: 0xb7bcc0 });
+    builder.sphere('lamp', 0.3, 8, 6, { x, y: topY + 1.5 + 9.7, z, color: 0xff5a4a });
+    addWorldCollider(x, z, 21, 21, topY + 2, 'house');
+    addWorldCollider(x, z - 11.4, 9.4, 3.2, 4.3, 'prop');
+    mapData.buildings.push({ x, z, w: 21, d: 21, rot: 0, type: 'tower' });
+    mapData.landmarks.push({ name: 'HABIB BANK PLAZA', x, z, kind: 'tower' });
+  }
+
+  // Sea View, Clifton: sand beach, sea, palms, umbrellas and the beach board.
+  function addSeaView() {
+    const beachX1 = 150, beachX2 = 176;
+    builder.box('dirt', beachX2 - beachX1, 0.05, 520, { x: (beachX1 + beachX2) / 2, y: 0.02, z: 0, uv: 9, color: 0xe2c99c });
+    builder.box('solidDark', 5, 0.03, 520, { x: beachX2 - 3.6, y: 0.03, z: 0, color: 0xcbb185 });
+    const seaMat = new THREE.MeshStandardMaterial({ color: 0x2c7ea8, roughness: 0.16, metalness: 0.08, envMapIntensity: 1.25 });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900, 1, 1), seaMat);
+    sea.rotation.x = -HALF_PI;
+    sea.position.set(beachX2 + 450, 0.05, 0);
+    sea.receiveShadow = true;
+    sea.name = 'sea';
+    scene.add(sea);
+    for (let i = 0; i < 4; i++) {
+      builder.box('paint', 0.55 + i * 0.25, 0.02, 500, { x: beachX2 + 0.9 + i * 1.7, y: 0.07, z: 0, color: 0xeef5f3 });
+    }
+    // SEA VIEW board facing the beach approach
+    for (const oz of [-2.2, 2.2]) builder.cyl('metal', 0.06, 0.07, 3.7, 6, { x: 151.6, y: 1.85, z: 16 + oz, color: 0x7f878c });
+    builder.box('paint', 0.1, 1.2, 5.0, { x: 151.54, y: 3.2, z: 16, color: 0x0d5c7a });
+    addSign(textures.signs.seaView, plotMatrix(151.6, 16, -HALF_PI), 0, 3.2, 0.15, 4.8, 1.05, 0);
+    const palms = [[155, -30], [158, -12], [154, 2], [168, -40], [171, 14], [156, 62], [169, 66], [153, 82], [166, 96], [159, -58], [170, 118], [155, 132]];
+    for (const [px, pz] of palms) addPalm(px, pz, 0.9 + (((px + pz) % 3) + 3) % 3 * 0.08);
+    for (const [ux, uz, col] of [[161, 38, 0xe8503a], [164, 22, 0xf2b632], [159, 51, 0x2f8fc4], [166, 6, 0x3fae5a]]) {
+      builder.cyl('metal', 0.04, 0.05, 2.4, 6, { x: ux, y: 1.2, z: uz, color: 0x8b8f92 });
+      builder.cone('paint', 1.5, 0.55, 10, { x: ux, y: 2.5, z: uz, color: col, openEnded: true });
+      builder.box('pavers', 1.8, 0.03, 2.6, { x: ux, y: 0.06, z: uz, ry: 0.2, uv: 1.5, color: col });
+    }
+    mapData.landmarks.push({ name: 'SEA VIEW', x: 166, z: 40, kind: 'sea' });
+  }
+
+  // Karachi street food props that pair with the NPCs.
+  function buildKarachiProps() {
+    // Burns Road chai stall on the footpath
+    {
+      const p = plotMatrix(20.9, -50.4, HALF_PI);
+      builder.box('wood', 2.2, 0.08, 0.95, { x: 0, y: 0.86, z: 0, uv: 1.2, color: 0x9a7650 }, p);
+      for (const [lx, lz] of [[-0.95, -0.34], [0.95, -0.34], [-0.95, 0.34], [0.95, 0.34]]) {
+        builder.box('wood', 0.08, 0.84, 0.08, { x: lx, y: 0.42, z: lz, uv: 0.8, color: 0x6f5338 }, p);
+      }
+      for (const [lx, lz] of [[-1.25, -0.8], [1.25, -0.8], [-1.25, 0.8], [1.25, 0.8]]) {
+        builder.cyl('wood', 0.035, 0.045, 2.5, 6, { x: lx, y: 1.25, z: lz, uv: 0.9, color: 0xb29162 }, p);
+      }
+      builder.box('paint', 2.9, 0.05, 2.0, { x: 0, y: 2.52, z: 0.05, rx: 0.1, color: 0x1f6b4a }, p);
+      builder.box('paint', 2.9, 0.14, 0.05, { x: 0, y: 2.36, z: 1.02, color: 0xf0d491 }, p);
+      builder.cyl('metal', 0.22, 0.25, 0.34, 12, { x: -0.62, y: 1.07, z: 0.05, color: 0x8b8f92 }, p);
+      builder.cyl('metal', 0.08, 0.2, 0.12, 10, { x: -0.62, y: 1.3, z: 0.05, color: 0x777b7e }, p);
+      for (let i = 0; i < 6; i++) builder.cyl('paint', 0.038, 0.028, 0.09, 8, { x: -0.18 + i * 0.14, y: 0.95, z: -0.22 + (i % 2) * 0.12, color: 0xece6d6 }, p);
+      for (let i = 0; i < 3; i++) builder.cyl('glass', 0.1, 0.1, 0.26, 10, { x: 0.55 + i * 0.26, y: 1.03, z: -0.26, color: 0x6b5a44 }, p);
+      builder.box('paint', 2.1, 0.5, 0.08, { x: 0, y: 2.2, z: 0.86, color: 0x7c1f18 }, p);
+      addSign(textures.signs.chai, p, 0, 2.2, 0.92, 1.95, 0.42, 0);
+      addWorldCollider(20.9, -50.4, 1.25, 2.6, 1.2, 'prop');
+    }
+    // fruit / sabzi rehri at the bazaar corner
+    {
+      const p = plotMatrix(25.6, -57.3, 0.05);
+      builder.box('wood', 0.95, 0.5, 1.75, { x: 0, y: 0.72, z: 0, uv: 1.1, color: 0x9a7650 }, p);
+      builder.box('wood', 1.08, 0.06, 1.9, { x: 0, y: 0.99, z: 0, uv: 1.1, color: 0x6f5338 }, p);
+      for (const oz of [-0.6, 0.6]) builder.cyl('rubber', 0.34, 0.34, 0.09, 12, { x: 0.56, y: 0.34, z: oz, rz: HALF_PI, color: 0x171717 }, p);
+      const fruits = [[-0.2, -0.62, 0xf2b632], [-0.2, 0.0, 0xc9382c], [-0.2, 0.62, 0x3fae5a], [0.2, -0.32, 0xe8792b], [0.2, 0.34, 0xf2d24a]];
+      for (const [fx, fz, col] of fruits) {
+        builder.box('wood', 0.38, 0.2, 0.5, { x: fx, y: 1.12, z: fz, uv: 0.9, color: 0xa9855c }, p);
+        for (let k = 0; k < 5; k++) builder.sphere('paint', 0.09, 7, 5, { x: fx - 0.12 + (k % 3) * 0.12, y: 1.24, z: fz - 0.14 + Math.floor(k / 3) * 0.2, color: col }, p);
+      }
+      builder.cyl('metal', 0.035, 0.035, 0.05, 8, { x: 0.42, y: 1.04, z: 0.2, color: 0x9a9da0 }, p);
+      addWorldCollider(25.6, -57.3, 1.3, 2.0, 1.2, 'prop');
+    }
+    // gola ganda cart at Sea View
+    {
+      const p = plotMatrix(159.1, 30.3, 0.1);
+      builder.box('wood', 0.9, 0.7, 1.5, { x: 0, y: 0.62, z: 0, uv: 1.1, color: 0x2f8fc4 }, p);
+      builder.box('glass', 0.72, 0.36, 1.0, { x: 0, y: 1.15, z: 0, color: 0xbfe3f2 }, p);
+      builder.box('paint', 0.66, 0.08, 0.92, { x: 0, y: 1.34, z: 0, color: 0xf5f2ea }, p);
+      for (const oz of [-0.48, 0.48]) builder.cyl('rubber', 0.3, 0.3, 0.08, 12, { x: 0.45, y: 0.3, z: oz, rz: HALF_PI, color: 0x171717 }, p);
+      [0xe8452c, 0xf2b632, 0x3fae5a, 0x7a4fa0, 0xe8792b].forEach((col, i) => builder.cyl('paint', 0.045, 0.05, 0.3, 8, { x: -0.5, y: 0.55, z: -0.5 + i * 0.25, color: col }, p));
+      builder.cyl('metal', 0.03, 0.035, 2.5, 6, { x: 0.35, y: 1.25, z: -0.6, color: 0x8b8f92 }, p);
+      builder.cone('paint', 1.25, 0.45, 12, { x: 0.35, y: 2.55, z: -0.6, color: 0x1c6fa8, openEnded: true }, p);
+      addWorldCollider(159.1, 30.3, 1.2, 1.7, 1.4, 'prop');
     }
   }
 
@@ -1215,15 +1528,18 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
     });
   }
 
-  // --- Factory, orchard, fields on the right side ---
+  // --- Korangi Industrial Area, Empress Market, Mazar-e-Quaid on the right side ---
   addFactory({ x: 59.2, z: -82, w: 47.2, d: 60 });
-  addField({ x: 59.5, z: 0, w: 46, d: 88, color: 0x8d9164, tint: '#8b9368', orchard: 7.2, seed: 601 });
-  addField({ x: 60, z: 86, w: 44, d: 64, color: 0xbdb07a, tint: '#b8ab78', seed: 602, trees: false });
-  // a tiny tube-well hut in the orchard corner
-  const hutP = plotMatrix(76, 35, 0);
-  builder.box('plaster', 3.4, 2.6, 3.0, { x: 76, y: 1.3, z: 35, uv: 2.2, color: 0xe3d6be });
-  builder.box('roof', 3.9, 0.2, 3.5, { x: 76, y: 2.7, z: 35, uv: 2.2, color: 0xbdb7ac });
-  addWorldCollider(76, 35, 3.5, 3.1, 2.8, 'house');
+  addField({ x: 60, z: -28, w: 44, d: 26, color: 0x8f9a68, tint: '#8e9d6d', trees: true, seed: 601 });
+  // Empress Market hall and its paved plaza (Saddar)
+  addEmpressMarket({ x: 60, z: 14 });
+  builder.box('pavers', 34, 0.09, 16, { x: 60, y: 0.05, z: 34, uv: 2.6, color: 0xe2d8c4 });
+  for (const [tx, tz] of [[42.5, 27], [42.5, 41], [77.5, 27], [77.5, 41], [47, 44], [73, 44]]) addTree(tx, tz, { s: 0.95 });
+  // Mazar-e-Quaid with its plaza, flag and gardens
+  addMazar({ x: 60, z: 96 });
+  builder.box('field', 44, 0.03, 64, { x: 60, y: 0.011, z: 86, uv: 9, color: 0x9d9c6e });
+  mapData.fields.push({ x: 60, z: 86, w: 44, d: 64, tint: '#9a9b6e' });
+  for (const [tx, tz] of [[40, 70], [80, 70], [40, 112], [80, 112], [44, 88], [76, 88], [46, 60], [74, 60]]) addTree(tx, tz, { s: 1.0 });
 
   // --- Lower blocks ---
   for (const cx of [-55.0, -36.5]) {
@@ -1236,7 +1552,12 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   addConstruction({ x: 14.0, z: 104.6, w: 16.4, d: 27.0, rot: 0, seed: 1201 });
   addField({ x: -86.5, z: 86, w: 21, d: 62, color: 0x989a67, tint: '#9a9b69', orchard: 8.5, seed: 701 });
   addField({ x: -88, z: 143, w: 21, d: 31, color: 0xb7a975, tint: '#b4a776', seed: 702 });
-  addField({ x: 60, z: 151, w: 40, d: 34, color: 0x9a9c6c, tint: '#989c6c', seed: 703, trees: true });
+  addField({ x: 60, z: 151, w: 40, d: 34, color: 0x8f9a68, tint: '#8e9d6d', seed: 703, trees: false });
+  // Teen Talwar roundabout in its park (Clifton)
+  addTeenTalwar({ x: 60, z: 151 });
+  for (const [tx, tz] of [[43, 137], [77, 137], [42, 166], [78, 166], [49, 168], [72, 168]]) addPalm(tx, tz, 0.95);
+  addTree(46, 142, { s: 1.0 });
+  addTree(75, 143, { s: 0.95 });
 
   // --- South of South Colony Road ---
   addHouse({ x: -55.0, z: 137.9, w: 17.2, d: 24.0, rot: PI, floors: 1 });
@@ -1259,13 +1580,15 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   addHouse({ x: 115.0, z: -191, w: 22.0, d: 21.0, rot: -HALF_PI, floors: 1 });
   addHouse({ x: 115.0, z: -160, w: 22.0, d: 21.0, rot: -HALF_PI, floors: 2 });
   addHouse({ x: 116.5, z: -128, w: 23.0, d: 23.0, rot: -HALF_PI, floors: 1, style: 'brick' });
-  addField({ x: 126.5, z: -18, w: 44, d: 96, color: 0x8f9a6a, tint: '#8e9a6a', orchard: 8.8, seed: 801 });
+  // Habib Bank Plaza tower at the corner of Shahrah-e-Faisal and I.I. Chundrigar Road
+  addHabibPlaza({ x: 119, z: -50 });
+  addField({ x: 137, z: 0, w: 22, d: 56, color: 0x8f9a6a, tint: '#8e9a6a', orchard: 8.8, seed: 801 });
   addHouse({ x: 113.8, z: 67, w: 22.5, d: 20.0, rot: -HALF_PI, floors: 2 });
   addHouse({ x: 113.8, z: 100, w: 22.5, d: 20.0, rot: -HALF_PI, floors: 1 });
   addHouse({ x: 113.8, z: 148, w: 22.5, d: 20.0, rot: -HALF_PI, floors: 2, style: 'brick' });
   addField({ x: 137.0, z: 100, w: 24, d: 84, color: 0xb7aa76, tint: '#b6aa77', seed: 802 });
-  addField({ x: 128, z: 203, w: 48, d: 44, color: 0x989a6b, tint: '#979a6c', trees: true, seed: 803 });
-  addField({ x: 112, z: -65, w: 14, d: 22, color: 0x9fa071, tint: '#9fa071', seed: 804 });
+  addField({ x: 127, z: 203, w: 42, d: 44, color: 0x989a6b, tint: '#979a6c', trees: true, seed: 803 });
+  addField({ x: 139, z: -112, w: 18, d: 30, color: 0x9fa071, tint: '#9fa071', seed: 804 });
   addField({ x: 100, z: 204, w: 22, d: 44, color: 0xc2ae82, tint: '#c0ad82', seed: 805, trees: true });
 
   // Parked vehicles are real GLB models and are placed once their files have loaded (see below).
@@ -1302,6 +1625,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
 
   // --- Street lights, poles, wires, street sign, props ---
   buildStreetFurniture();
+  buildKarachiProps();
+  addSeaView();
 
   // ---------------------------------------------------------------------------
   // Ground, hills and trees
@@ -1413,13 +1738,15 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   // Location names
   // ---------------------------------------------------------------------------
   const zones = [
-    { name: 'Near Home', test: (x, z) => Math.hypot(x - (-66), z - (-35)) < 15 },
-    { name: 'Karam Ceramics Factory', test: (x, z) => x > 34 && x < 84 && z > -114 && z < -50 },
-    { name: 'Colony Bazaar', test: (x, z) => x > 12 && x < 34 && z > -84 && z < -50 },
-    { name: 'Hub Dam Road', test: (x, z) => Math.abs(x - 92) < 11 },
-    { name: 'Jamia Masjid', test: (x, z) => Math.hypot(x - (-85.5), z - 28) < 24 },
-    { name: 'The Orchard', test: (x, z) => x > 34 && x < 85 && z > -47 && z < 46 },
-    { name: 'Open Fields', test: (x, z) => x > 34 && x < 86 && z > 50 && z < 121 },
+    { name: 'Sea View, Clifton', test: (x, z) => x >= 146 },
+    { name: 'Burns Road', test: (x, z) => (x > 8 && x < 34 && z > -86 && z < -40) || Math.abs(x + 60) < 10 },
+    { name: 'Korangi Industrial Area', test: (x, z) => x > 34 && x < 84 && z > -114 && z < -50 },
+    { name: 'Empress Market', test: (x, z) => x > 34 && x < 86 && z > -16 && z < 50 },
+    { name: 'Mazar-e-Quaid', test: (x, z) => x > 34 && x < 86 && z > 56 && z < 122 },
+    { name: 'Teen Talwar, Clifton', test: (x, z) => x > 34 && x < 86 && z > 128 && z < 176 },
+    { name: 'Jamia Masjid', test: (x, z) => Math.hypot(x - (-85.5), z - 26) < 24 },
+    { name: 'Habib Bank Plaza', test: (x, z) => Math.hypot(x - 119, z + 50) < 24 },
+    { name: 'Shahrah-e-Faisal', test: (x, z) => Math.abs(x - 92) < 11 },
   ];
 
   function distToSegment(px, pz, r) {
@@ -1443,7 +1770,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
         best = r.name;
       }
     }
-    return best || 'Hub Dam Colony';
+    return best || 'Karachi';
   }
 
   function update(time) {

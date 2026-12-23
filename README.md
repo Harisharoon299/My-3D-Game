@@ -1,61 +1,61 @@
-# My-3D-Game — Hub Dam Colony
+# My-3D-Game — Karachi City (Phase 1)
 
-My 3D Game Project: a realistic third-person open-world Android game prototype inspired by GTA 5, built with **Three.js**, bundled with **Vite**, and wrapped for Android with **Capacitor**.
+My 3D Game Project: a realistic third-person open-world Android game prototype inspired by GTA 5, built with **Three.js**, bundled with **Vite**, and wrapped for Android with **Capacitor**. Phase 1 is now set in **Karachi**: streets, landmarks, Sea View beach and local people who talk to each other in Urdu.
 
-**Phase 1 is the current scope:** the basic 3D colony environment plus the third-person character and controls needed to explore it.
-
-![Colony Bazaar on E3 Street](screenshots/bazaar.png)
+![Burns Road, Karachi](screenshots/karachi-burns-road.png)
 
 ## What Phase 1 includes
 
-- **Colony layout based on the supplied Google Maps satellite screenshot**
-  - Hub Dam Road runs north–south on the east side.
-  - E3 Street is the main colony spine. Grid streets (E1, E2, S1, Central Road, Mid Road, Lower West, Lower East, South Colony Road, Factory Lane, and the curved south link) follow the screenshot's block pattern.
-  - Blocks contain walled houses, a bazaar row, a Karam Ceramics showroom row, the Karam Ceramics Factory campus with chimney, Jamia Masjid, an orchard, farmland, empty plots with "Plot for Sale" boards, and an unfinished house.
-  - The player starts on E3 Street beside the colony bazaar, three streets away from the Home marker.
-- **Realistic third-person character:** a rigged, scanned-style man in a grey T-shirt and jeans (Grab3D CC0 model, 1.78 m tall) with blended walk and run animation, a soft contact shadow, and a follow camera that pulls in near walls. When he stops he settles into a straight, calm stand with arms at his sides. A 48 s AFK idle loop then plays GTA-style beats: slow weight shift and breathing, looking left and right, scratching his head, pulling his shirt hem down with both hands, and looking back over his shoulder. The arms are posed with a small two-bone IK built into the baked clip.
+- **Karachi map**
+  - **Shahrah-e-Faisal** runs north–south on the east side as the main road; the old colony grid becomes Karachi streets: Burns Road, M.A. Jinnah Road, I.I. Chundrigar Road, Zaibunnisa Street, Jinnah Avenue, Clifton Road, Saddar Road, Sea View Road, Beach Avenue, Korangi Road, Korangi Industrial Road, Lyari Link Road, Bath Island Road and the Clifton Bridge Link.
+  - **Empress Market, Saddar:** red sandstone hall with arched bays, corner turrets and a 24 m clock tower with clock faces on four sides.
+  - **Mazar-e-Quaid:** white marble platform with steps, domed hall, four minarets, pointed-arch openings, paved plaza, name board and a green flag.
+  - **Teen Talwar, Clifton:** roundabout island with three steel swords, name board and a palm park.
+  - **Habib Bank Plaza:** 57 m glass-and-concrete tower with sign boards and mast on Shahrah-e-Faisal.
+  - **Sea View, Clifton:** sand beach, sea plane reflecting the baked sky, foam lines, palms, umbrellas, a Sea View board and a gola ganda cart; the player can walk on the sand up to the water.
+  - Walled houses, bazaar shops with Karachi signboards (Burns Road Tandoor, Karachi Nihari House, Saddar General Store, Karachi Pharmacy…), the Korangi ceramics factory, Jamia Masjid, orchards, fields, an unfinished house, 15 parked CC0 vehicles, wooden power poles and wires stay from the earlier build.
+  - The player starts on I.I. Chundrigar Road beside the Burns Road bazaar, next to a chai stall.
+- **Karachi street life (NPCs):**
+  - **52 local people** are placed around the city and only the ones near the player are drawn and animated (7 on Low, 12 on Medium, 18 on High).
+  - **They talk to each other in Urdu:** pairs at the chai stall, the sabzi rehri, Empress Market, Mazar-e-Quaid, Teen Talwar, Sea View and Habib Bank Plaza take turns with speech bubbles that show the line in **Urdu script** (Noto Nastaliq Urdu, bundled with the game so every phone can read it) plus **Roman Urdu** underneath.
+  - **They do Karachi things on their own:** chai wala pours and sips, customers chat over paratha, a sabzi vendor calls customers and haggles, a rickshaw driver calls “Saddar! Clifton!”, a shopkeeper calls out, kids play gully cricket (bat swing and bowling run-up), traffic police raise and lower the paddle, a kite flyer tugs the patang string with a kite floating above, people eat biryani, take selfies, sweep the street, pray (qiyam, ruku, sajda) at Jamia Masjid and walk the footpaths. Walkers pass by with solo lines.
+  - People are built in code from capsule and sphere parts with shalwar kameez, trousers, dupatta, chador, topis, police and worker uniforms, and a soft contact blob; each uses 3–5 draw calls, casts no shadow and is animated only while active.
+- **Realistic third-person character:** rigged CC0 man (1.78 m) with blended walk/run, a straight calm stand and a 48 s AFK idle loop (look around, head scratch, shirt pull, look back). Follow camera pulls in near walls.
 - **Controls**
-  - Desktop: `W A S D` / arrow keys to move, hold `Shift` to run, `Space` to jump, drag with the mouse to look around.
-  - Mobile: on-screen joystick, hold `RUN`, tap `JUMP`, drag anywhere on the 3D view to look around.
-- **Detailed buildings and street props:** boundary walls with plinths, coping, piers and gate-post lanterns; iron gates; houses with pilasters, string courses, recessed windows with grilles and chhajjas, panelled doors, balconies with balusters, roof coping, stair penthouses, water tanks on stands, satellite dishes, AC units and downpipes; bazaar shops with painted metal shutters, tiled fascias and cloth awnings; an asphalt road with kerbs, paver sidewalks, lane paint, manholes and tar patches; benches, bins, tyres, crates and potted plants.
-- **Realistic street life:** 15 parked CC0 3D vehicles (sedans, hatchbacks, SUV, pickup, yellow and green tuk-tuks, motorcycles and mopeds) with tinted paint, dark reflective glass and contact shadows, plus wooden power poles with sagging overhead wires along the main roads.
-- **Realistic trees:** shade trees built from merged procedural branch skeletons with instanced alpha-cutout leaf cards and wind sway.
-- **Realistic lighting and materials:** Poly Haven CC0 PBR textures (colour, normal and roughness/metal maps) on asphalt, plaster, brick, concrete, pavers, shutters, roof, tiles, dirt, fields and wood; a warm directional sun with dynamic shadows; a procedural blue sky with drifting clouds baked into an environment map so glass, paint and metal reflect the sky; ACES tone mapping.
-- **Collision:** houses, boundary walls, gates, shops, factory buildings, mosque, vehicles, and signs block movement. The player stays inside the world bounds.
-- **HUD:** location card, minimap with Home pin, discovery toasts, first-visit objective, and a graphics quality button.
-- **Graphics quality setting (Low / Medium / High):** tap the gear button next to the minimap to open the panel.
-  - **Low:** fastest. Shadows off, 85 m view, lower resolution (pixel ratio 1.0, down to 0.75), no normal/roughness maps, 2x texture filtering.
-  - **Medium (default on phones):** balanced. 128 m view, 1024 px soft shadows, pixel ratio up to 1.75, 4x texture filtering.
-  - **High:** best look. 160 m view on phones (760 m on computer), 2048 px soft shadows, pixel ratio up to 2.5 on phones (2 on computer), 8x texture filtering.
-  - The choice applies at once without restarting the game and is saved on the device. Add `?quality=low`, `?quality=medium` or `?quality=high` to the URL to force a tier for one run.
-- **Mobile-focused performance**
-  - **GTA-style streaming:** the world is split into 48 m grid cells. A cell is built and drawn only when the player comes near it; cells left far behind are removed and their GPU buffers released. The same applies to tree clusters, parked vehicles and power poles.
-  - On phones the draw distance is 150 m with matching fog (55-160 m), so only nearby streets are loaded.
-  - Phone draw calls and triangles: about 140-180 draw calls and 180k-380k triangles at the bazaar (down from about 170 draw calls and 1.49 million triangles), including the shadow pass.
-  - Model files were simplified offline with glTF-Transform (meshoptimizer): character 300k to 66k triangles (13.3 MB to 3.6 MB), power pole 14.7k to 2.1k triangles, vehicles about 18k to 7.5k triangles.
-  - Renderer: anti-aliasing (MSAA) on every device. The quality tier sets the pixel ratio cap, draw distance, shadow map size, cloud detail, texture filtering and whether normal/roughness maps are used.
-  - Adaptive resolution: when the frame rate stays under 26 fps for two checks, the pixel ratio drops in 0.2 steps down to the tier floor (0.75 on Low, 0.95 on Medium phones, 1.25 on High phones), and climbs back in 0.1 steps when there is headroom. Medium and High desktop use a fixed pixel ratio.
-  - PBR texture sets are 512 px JPGs (1.6 MB total) to keep memory and APK size down.
-  - The minimap is pre-rendered once and redrawn every second, fourth or sixth frame (High, Medium, Low).
-  - `?hq=1` in the URL is kept as a shortcut for `?quality=high`.
-- **Android project:** Capacitor Android project in `android/`, landscape sensor orientation, hardware acceleration, immersive full-screen mode, screen kept awake, hidden status bar, and a GitHub Actions workflow for a debug APK.
+  - Desktop: `W A S D` / arrows to move, hold `Shift` to run, `Space` to jump, drag with the mouse to look.
+  - Mobile: on-screen joystick, hold `RUN`, tap `JUMP`, drag anywhere on the 3D view to look.
+- **HUD:** location card (area names like Burns Road, Empress Market, Mazar-e-Quaid, Sea View), circular minimap with landmarks, the sea and beach, Home pin and orange dots for nearby people, discovery toasts, first-visit objective and the gear button.
+- **Graphics quality (Low / Medium / High) + automatic drop**
+  - Tap the gear button next to the minimap to open the panel. The choice applies at once without a reload and is saved on the device. `?quality=low|medium|high` (or `?hq=1` / `?hq=0`) forces a tier for one run without saving it.
+  - **Low:** no shadows, 85 m view, pixel ratio up to 1.0 (floor 0.75), no normal/roughness maps, 2x filtering, fewest people.
+  - **Medium (default on phones):** 128 m view (220 m on computer), 1024 px soft shadows refreshed every second frame, pixel ratio up to 1.75 on phones (1.5 on computer), 4x filtering, 12 nearby people.
+  - **High:** 160 m view on phones (760 m on computer), 2048 px shadows, pixel ratio up to 2.5 on phones (2 on computer), 8x filtering, 18 nearby people.
+- **Smooth on weak phones**
+  - **Automatic quality drop:** if the player has not picked a tier by hand, and the frame rate stays under 24 fps for three checks (after the first 5 seconds), the game moves itself down one tier (High → Medium → Low) and shows “Auto graphics: Low for smooth play”. A manual pick from the panel, or a URL tier, is locked and never overridden. Auto drops are not saved.
+  - **Adaptive resolution:** under 26 fps the pixel ratio drops in 0.2 steps to the tier floor; above 50 fps it climbs back in 0.1 steps.
+  - **GTA-style streaming:** the world is split into 48 m grid cells; only cells within the tier draw distance are built and drawn, and far cells release their GPU buffers. Trees, vehicles, power poles, NPC bubbles and kites are streamed or pooled the same way.
+  - Only near people are drawn (see above); contact blobs are one instanced draw call; speech bubbles are 4 reused sprites whose canvas is redrawn only on a new line.
+  - Shadow maps are refreshed every second frame on Medium/High phones, and the sky sphere is scaled to sit just inside each tier's far plane.
+  - PBR textures are 512 px JPGs; models were simplified offline (player 300k → 66k triangles, vehicles about 18k → 7.5k).
+- **Android project:** Capacitor Android project in `android/`, landscape sensor orientation, hardware acceleration, immersive full screen, screen kept awake, hidden status bar, app name “Karachi City”, and a GitHub Actions workflow for a debug APK.
 
 ## Phase 1 does not include
 
-Driving vehicles, traffic or pedestrian AI, combat, weapons, missions, saving, multiplayer, sound, or day/night cycles. Those are for later phases.
+Driving vehicles, moving traffic, combat, weapons, missions, saving progress, multiplayer, sound, day/night cycles or building interiors. Those are for later phases. NPCs are ambient: they walk fixed footpaths and role spots and do not react to the player yet.
 
-## 3D assets, textures and credits
+## 3D assets, textures, fonts and credits
 
-All downloaded assets are CC0 (public domain); credit is given here anyway.
+All 3D assets and textures are CC0; the font is OFL. Credit is given here anyway.
 
 | Asset | Source | Notes |
 | --- | --- | --- |
-| Player character (`public/models/player.glb`) | [Grab3D](https://grab3d.com/) — "Man in T-Shirt Rigged" | 3.6 MB, about 66k triangles (simplified from 300k), `walk` and `run` clips. The standing idle clip is baked in `src/Player.js` on the same skeleton. |
-| Sedan, hatchback, SUV, pickup, tuk-tuk, motorcycle, moped GLBs | [Grab3D](https://grab3d.com/) | Simplified to about 6k-10k triangles each. Pastel body textures are desaturated and tinted in code. |
-| Power pole (`public/models/power-pole.glb`) | [Grab3D](https://grab3d.com/) | 9 m wooden pole, simplified to about 2.1k triangles. |
-| PBR texture sets (`public/textures/*.jpg`) | [Poly Haven](https://polyhaven.com/) (CC0) | Downloaded at 1k, resized to 512 px JPG colour/normal/ARM maps. Sets: `asphalt_06`, `beige_wall_001`, `white_stucco_02`, `brick_wall_04`, `concrete_pavers_02`, `concrete_wall_003`, `dirt_aerial_02`, `concrete_floor_worn_02`, `painted_metal_shutter`, `corrugated_iron_02`, `rectangular_facade_tiles`, `aerial_grass_rock`, `brown_planks_05`. |
+| Player character (`public/models/player.glb`) | [Grab3D](https://grab3d.com/) — “Man in T-Shirt Rigged” | 3.6 MB, about 66k triangles, `walk` and `run` clips; the idle clip is baked in `src/Player.js`. |
+| Sedan, hatchback, SUV, pickup, tuk-tuk, motorcycle, moped GLBs | [Grab3D](https://grab3d.com/) | Simplified to about 6k–10k triangles each; body textures tinted in code. |
+| Power pole (`public/models/power-pole.glb`) | [Grab3D](https://grab3d.com/) | 9 m wooden pole, about 2.1k triangles. |
+| PBR texture sets (`public/textures/*.jpg`) | [Poly Haven](https://polyhaven.com/) (CC0) | 512 px colour, normal and ARM maps: asphalt, beige plaster, white stucco, brick, pavers, concrete wall, roof, dirt, field, wood, shutter, corrugated iron, facade tiles. |
+| Noto Nastaliq Urdu Regular (`public/fonts/NotoNastaliqUrdu-Regular.woff2`) | [Google Fonts](https://fonts.google.com/noto/specimen/Noto+Nastaliq+Urdu) (SIL Open Font License 1.1) | 239 KB Arabic-subset WOFF2 used for the Urdu speech bubbles. |
 
-Signboards, the Home pin, the contact shadow blob and the leaf/bark textures are generated at runtime with canvas in `src/textures.js` and `src/Trees.js`.
+Karachi landmark geometry (Empress Market, Mazar-e-Quaid, Teen Talwar, Habib Bank Plaza, Sea View, the sea, palms, stalls), NPC bodies and props, signboards, the Home pin, contact blobs and leaf textures are generated at runtime with Three.js primitives and canvas in `src/textures.js`, `src/layout.js`, `src/Npcs.js` and `src/Trees.js`.
 
 ## Run on a computer
 
@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-Open the printed URL (default `http://localhost:3000`). To test the touch controls on a desktop browser, open `http://localhost:3000/?touch=1`. Use `?touch=0` to force desktop controls.
+Open the printed URL (default `http://localhost:3000`). Use `?touch=1` to test touch controls on a desktop browser, `?touch=0` to force desktop controls.
 
 Production build:
 
@@ -77,9 +77,7 @@ npm run preview
 
 ## Build an Android APK
 
-The APK build needs **Java 21** and an **Android SDK with API 37** (the versions used by Capacitor 9's generated project). Android Studio installs both. Node.js 24 is also needed.
-
-### On your computer
+Needs **Java 21**, **Android SDK with API 37** and Node.js 24.
 
 ```bash
 npm run build
@@ -88,107 +86,86 @@ cd android
 ./gradlew assembleDebug
 ```
 
-On Windows use `gradlew.bat assembleDebug`.
+On Windows use `gradlew.bat assembleDebug`. The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-The debug APK is written to:
-
-```
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-A debug APK built from this revision is also saved at [`artifacts/hub-dam-colony-debug.apk`](artifacts/hub-dam-colony-debug.apk) (13.6 MiB; the 3D models add about 22 MB inside the app). It is signed with the Android debug key and is for testing only, not for Play Store release.
-
-Install it on a phone with USB debugging enabled:
+A debug APK built from this revision is saved at [`artifacts/hub-dam-colony-debug.apk`](artifacts/hub-dam-colony-debug.apk) (13.9 MiB; the 3D models add about 11 MB inside the app). It is signed with the Android debug key and is for testing only, not for Play Store release.
 
 ```bash
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Or open the native project in Android Studio:
+Or open the native project with `npx cap open android`. After changing web code, run `npm run build && npx cap sync android` again before rebuilding.
 
-```bash
-npx cap open android
-```
+### GitHub Actions and direct download
 
-After changing web code, run `npm run build && npx cap sync android` again before rebuilding the APK.
+`.github/workflows/android-debug.yml` runs on every push to `main` that touches `src/`, `public/`, the HTML/CSS, dependencies, the Android project or the workflow, and can be started by hand (**Actions** → **Build Android debug APK** → **Run workflow**). It uploads the APK as the workflow artifact `hub-dam-colony-debug-apk` and, on `main`, attaches it to the [v0.1.0-phase1 test release](https://github.com/Harisharoon299/My-3D-Game/releases/tag/v0.1.0-phase1).
 
-### With GitHub Actions
-
-A workflow is at `.github/workflows/android-debug.yml`. It runs on every push to `main` that touches `src/`, `public/`, the HTML/CSS, dependencies, Android project or the workflow itself, and can be started by hand from the repository's **Actions** tab (**Build Android debug APK** -> **Run workflow**). It builds the web game, syncs Capacitor, runs Gradle, uploads the APK as a workflow artifact named `hub-dam-colony-debug-apk`, and on `main` builds also attaches the APK to the [v0.1.0-phase1 test release](https://github.com/Harisharoon299/My-3D-Game/releases/tag/v0.1.0-phase1).
-
-### Direct download
-
-On a phone, open the [Releases page](https://github.com/Harisharoon299/My-3D-Game/releases) and download `hub-dam-colony-debug.apk` from the **Hub Dam Colony - Phase 1 (Test APK)** release. You can also download it from the repository file: [`artifacts/hub-dam-colony-debug.apk`](https://github.com/Harisharoon299/My-3D-Game/raw/main/artifacts/hub-dam-colony-debug.apk).
-
-After the download, open the APK on the phone and allow "Install unknown apps" for the browser if Android asks.
-
-For a Play Store release you will also need a release keystore and an app bundle; that signing setup is not part of Phase 1.
+On a phone, open the [Releases page](https://github.com/Harisharoon299/My-3D-Game/releases) and download `hub-dam-colony-debug.apk`, or use the repository file [`artifacts/hub-dam-colony-debug.apk`](https://github.com/Harisharoon299/My-3D-Game/raw/main/artifacts/hub-dam-colony-debug.apk). After the download, allow “Install unknown apps” for the browser if Android asks.
 
 ## Project structure
 
 ```
-index.html                  HUD, loading screen, touch controls markup
-src/main.js                 Renderer, sky/environment, lighting, input, physics, camera, game loop
-src/layout.js               Colony layout, buildings, roads, props, vehicles, colliders, minimap data
-src/Builder.js              Chunked geometry batching by grid cell and material + PBR material setup
-src/Streamer.js             Grid-cell streaming: loads cells near the player, unloads far ones
-src/textures.js             PBR texture loading, procedural signs and Home pin
-src/Trees.js                Procedural shade trees with streamed instanced leaf cards and wind sway
-src/models.js               GLB vehicle/power-pole loading, merging, tinting and streamed placement
-src/Player.js               Realistic rigged GLB character, baked GTA-style idle clip, walk/run blending
-src/Minimap.js              Pre-rendered scrolling minimap
-src/style.css               HUD and touch control styling
+index.html                  HUD, loading screen, touch controls, Urdu font face
+src/main.js                 Renderer, sky, lighting, input, physics, camera, game loop, quality tiers + auto drop
+src/layout.js               Karachi streets, landmarks, Sea View, stalls, houses, props, chunks, colliders, minimap data
+src/Npcs.js                 52 Karachi NPCs, role actions, talk scripts, Urdu speech bubbles, contact blobs
+src/Builder.js              Chunked geometry batching per grid cell and material + PBR materials
+src/Streamer.js             Grid-cell streaming: load cells near the player, release far ones
+src/textures.js             PBR texture loading, procedural Karachi signs and Home pin
+src/Trees.js                Procedural shade trees with streamed leaf cards and wind sway
+src/models.js               GLB vehicle/power-pole loading, merging, tinting, streamed placement
+src/Player.js               Rigged GLB character, baked GTA-style idle clip, walk/run blending
+src/Minimap.js              Pre-rendered scrolling minimap (sea, beach, landmarks, NPC dots)
+src/style.css               HUD, quality panel and touch control styling
 public/models/              CC0 GLB character, vehicles and power pole
-public/textures/            CC0 Poly Haven PBR texture sets (color, normal, ARM)
+public/textures/            CC0 Poly Haven PBR texture sets
+public/fonts/               Noto Nastaliq Urdu WOFF2 for speech bubbles
 android/                    Generated Capacitor Android project
 artifacts/                  Built debug APK for testing
 .github/workflows/          Debug APK build workflow
 ```
 
-## Layout mapping
+## Karachi layout guide
 
-The screenshot was used as the reference for the block plan. Roughly, 1 screenshot pixel maps to 0.35 m in the game world:
-
-| Screenshot feature | Game world |
+| Place | Where in the game world |
 | --- | --- |
-| Hub Dam Road on the right | `x = 92`, running north–south |
-| Colony spine road | E3 Street at `x = 28` |
-| Northern boundary road | North Colony Road at `z = -160` |
-| Upper cross street | S1 Street at `z = -88` |
-| Middle cross street | Central Road at `z = -10` |
-| Lower middle road | Mid Road at `z = 48` |
-| Lower colony road | South Colony Road at `z = 122` |
-| Home marker, west side near the spine | Home house on E1 Street at `x = -77.3`, `z = -35` |
-| Karam Ceramics Factory, north-east | Fenced factory campus at `x = 59.2`, `z = -82` |
-| Orchard / open land, east middle | Orchard block at `x = 59.5`, `z = 0` |
-| Open land, east lower | Fields at `x = 60`, `z = 86` and `151` |
-
-The colony is an interpretation for gameplay, not a survey-accurate copy. Building positions, shop names, and some blocks are invented to fill the Phase 1 environment.
+| Burns Road bazaar, chai stall, sabzi rehri | I.I. Chundrigar Road west footpath, `x ≈ 20–27`, `z ≈ -40…-82`; player start at `(29.7, -44.5)` |
+| Gully cricket kids | I.I. Chundrigar Road, `z ≈ -33…-38` |
+| Traffic police | Jinnah Avenue crossing at `(27.1, -13.4)` |
+| Home (blue marker) | Burns Road at `(-63.4, -35)` |
+| Korangi Industrial Area (factory) | `x 36…82`, `z -112…-52`, gate at `x ≈ 47`, `z ≈ -111` |
+| Empress Market | hall at `(60, 14)`, plaza `z 26…42` |
+| Mazar-e-Quaid | hall at `(60, 96)`, plaza `z 62…82`, name board at `(60, 60.6)` |
+| Teen Talwar, Clifton | roundabout at `(60, 151)` |
+| Habib Bank Plaza | `(119, -50)` on Shahrah-e-Faisal |
+| Jamia Masjid | `(-85.5, 26)`, courtyard NPCs at `z ≈ 35` |
+| Sea View beach | sand `x 150…176`, sea from `x 176`, world edge `x 182` |
 
 ## Checks performed
 
-- `npm run build` passes with Vite 8.4.5 (748.09 kB JS, 198.99 kB gzip, `index-BbEwzuAD.js`; 9.20 kB CSS, 2.76 kB gzip).
-- The game was loaded in a cloud Chromium browser (software WebGL, about 2-4 fps) in both phone mode (`?touch=1`) and full-quality mode (`?hq=1`) with no JavaScript errors. Screenshots checked: [bazaar start view](screenshots/bazaar.png), [touch controls overlay](screenshots/touch-controls.png) and [phone-mode streaming view](screenshots/mobile-streaming.png).
-- Graphics quality test in the cloud browser: on a fresh phone profile (`?touch=1`, 844 x 390 at device pixel ratio 2) the game started on Medium (128 m draw distance, shadows on, pixel ratio 1.75 during load, then lowered to the 0.95 floor by the software renderer). Tapping the gear button opened the panel; tapping Low applied at once (85 m view, shadows off, 83 loaded cells, 233 draw calls, 247k triangles, pixel ratio 0.75). After a reload Low was still active from the saved setting. Adding `?quality=high` to the URL started that run on High (160 m view, shadow map back on, pixel ratio 1.8 after load with the 2.5 cap) without overwriting the saved Low choice. On desktop the gear panel switched Medium, Low and High live, with no JavaScript errors; screenshots checked: [desktop panel](screenshots/quality-panel.png), [Low](screenshots/quality-low.png), [Medium](screenshots/quality-medium.png), [High](screenshots/quality-high.png), [phone panel](screenshots/quality-phone-panel.png) and [phone Low](screenshots/quality-phone-low.png).
-- Standing idle test: the baked 48 s idle clip plays at weight 1 while standing. Close-up screenshots checked in the cloud browser: calm straight stand at 0.2 s, head turned left at 8.3 s and right at 9.3 s, right hand at the head scratching at 15.8 s, both hands on the shirt hem tugging it down at 23.3 s, and upper body plus head turned back over the shoulder at 31.6 s. Every stop resets the idle to 0 s, so he first stands straight and the AFK actions start after about 7 s of standing still.
-- Logic test using the in-page simulation helper (`window.__game.press` + `window.__game.simulate`): walk reaches 3.25 m/s with walk weight 1, holding Shift reaches 6.7 m/s with run weight 1, releasing returns to idle (idle weight 1), and Jump goes airborne (about 1.14 m) and lands.
-- Touch test with touch mode forced (`?touch=1`): synthetic touch pointer events on the joystick walked at 3.25 m/s and moved the knob, holding `RUN` reached 6.7 m/s with run weight 1, releasing stopped and cleared the active state, and `JUMP` went airborne and landed.
-- Streaming test: the phone profile has 161 stream items (76 world cells, 47 tree cells, 23 power poles, 15 vehicles). At the bazaar, 50 cells were loaded at once and the rest streamed in over the next seconds (103 cells after the area fills in); after teleporting to Home (about 95 m away), 11 far cells were unloaded and the home cells loaded (101 loaded, settled at 117 draw calls and 116k triangles). The adaptive resolution keeps the pixel ratio at 1.25 or above in the software renderer (about 1-4 fps here).
-- `npx cap sync android` copied the new bundle (including `public/models/` and `public/textures/`) into `android/app/src/main/assets/public/`.
-- `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain used: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 37.0.0, Gradle 9.8.2. The debug APK is 14,276,932 bytes (13.6 MiB).
-- `apksigner verify` reports **Verifies** with the debug key. The APK zip lists the new bundle `assets/public/assets/index-BbEwzuAD.js`.
-- Phone-emulated graphics check (headless Chromium, `844 × 390` viewport, device pixel ratio 2, touch forced): the phone profile started on Medium (pixel ratio 1.75, shadows on) and the software renderer's low frame rate lowered it to the 0.95 floor as designed. Before the quality panel was added, the High path started at pixel ratio 2.0 and fell to the 1.25 floor (146-243 draw calls, 203k-407k triangles, 48-56 loaded cells). Screenshots checked: [phone-mode streaming view](screenshots/mobile-streaming.png), [phone-mode head-scratch idle](screenshots/mobile-afk-scratch.png) and [phone Low](screenshots/quality-phone-low.png).
+- `npm run build` passes with Vite 8.4.5: `dist/assets/index-DV7VntX2.js` 794.99 kB (216.19 kB gzip), `index-Dh-2LEa1.css` 9.20 kB (2.76 kB gzip), `index.html` 4.24 kB; `dist/fonts/NotoNastaliqUrdu-Regular.woff2` is copied.
+- **Fresh Medium load** in the cloud Chromium browser (1024 × 681, software WebGL, about 1–5 fps): after the start the game was on Medium, the shadow map existed and the scene drew correctly with shadows; once streaming settled it showed 283 draw calls, 412,381 triangles, 12 active NPCs and 2 talking pairs. Console was empty (no errors or warnings) on this fresh load. This also confirms the shadow fix: before the fix, a fresh Medium/High load showed a broken scene until a tier was toggled by hand, and the sky sphere was clipped by the far plane on Medium and Low.
+- **Karachi visuals checked by screenshot** (cloud browser, High and Medium): [Burns Road start](screenshots/karachi-burns-road.png) (chai stall, shops, NPCs, parked vehicles, wires, minimap), [Empress Market](screenshots/karachi-empress-market.png), [Mazar-e-Quaid](screenshots/karachi-mazar.png), [Teen Talwar](screenshots/karachi-teen-talwar.png), [Habib Bank Plaza](screenshots/karachi-habib-plaza.png), [Sea View](screenshots/karachi-seaview.png), [gully cricket on I.I. Chundrigar Road](screenshots/karachi-cricket.png), [auto-Low on a fresh profile](screenshots/karachi-auto-low.png). The Mazar, Empress Market, Teen Talwar and Habib Bank Plaza shots were taken with a free camera (`renderer.setAnimationLoop(null)` + one manual render) because the normal third-person camera always looks slightly down and cannot frame a 25–60 m landmark from the street.
+- **NPC check:** 52 NPCs are created (34 role NPCs, including 8 talking pairs, and 18 walkers), and the nearby limit is enforced: 7 active on Low, 12 on Medium, 18 on High. Urdu script + Roman Urdu bubbles were seen on screen at Burns Road (chai customers, walker), Mazar-e-Quaid (pair + cleaner + kite kid + selfie), Teen Talwar (pair), Empress Market and Sea View; the bundled Noto Nastaliq font loaded (HTTP 200) and shaped the Urdu lines. The phone panel screenshot shows three bubbles at once: [phone panel](screenshots/karachi-phone-panel.png). Walking, chai sipping, cricket, kite, selfie, broom, namaz and gesture poses were exercised by the running animation loop without console errors; they were not judged on real hardware.
+- **Quality + auto drop test** (same browser, fresh profile with saved quality cleared, URL without `?quality`):
+  - Started on Medium (`manualQuality: false`). At 1 fps it moved to Low by itself after about 5 s with the toast “Auto graphics: Low for smooth play” (`autoQuality: "low"`), and `localStorage` stayed empty (auto drops are not saved). State at Low: pixel ratio at the 1.0 cap (then lowered by adaptive resolution), 189 draw calls, 220,920 triangles, 9 active NPCs.
+  - Tapping **High** in the panel saved `high`, set `manualQuality: true`, and High stayed active after 10 s at 1 fps (no auto drop).
+  - Panel notes and the longer Medium note render inside the panel on a phone-sized screen (844 × 390, DPR 2, touch emulation).
+- **Phone emulation** (`844 × 390`, device pixel ratio 2, touch emulation on, phone user agent metrics): fresh profile started Medium, touch UI appeared, the gear opened the panel, Medium was saved as a manual choice; auto drop reached Low on the software renderer as designed. Screenshots: [phone view](screenshots/karachi-phone.png) and [phone panel](screenshots/karachi-phone-panel.png). No JavaScript errors.
+- **Streaming and counters in the cloud browser:** at Burns Road, Medium has 52 of 165 streamer items loaded; teleporting to Sea View, Mazar-e-Quaid, Teen Talwar, Habib Bank Plaza and Empress Market changed the location name, loaded their cells and showed their landmarks and NPCs. High at the cricket spot: 524 draw calls, 541,544 triangles, 18 active NPCs (High is opt-in and the most expensive tier). The software renderer runs at 1–5 fps, so low-fps behaviour and auto drop are exercised, but it says nothing about real phone speed.
+- **Android:** `npx cap sync android` copied the new bundle, `public/fonts/` and `public/models/` into `android/app/src/main/assets/public/`. `./gradlew assembleDebug --no-daemon` passed: **BUILD SUCCESSFUL**, 90 tasks. Toolchain: Temurin JDK 21.0.13.1, Android SDK Platform 37.0, Build-Tools 36.0.0/37.0.0, Gradle 9.8.2. APK: 14,565,186 bytes (13.9 MiB). `apksigner verify` reports **Verifies** with the debug key. The APK zip lists `assets/public/assets/index-DV7VntX2.js`, `assets/public/fonts/NotoNastaliqUrdu-Regular.woff2` and `assets/public/index.html`. App label is “Karachi City” (package id stays `com.hubdam.colony` so existing installs update in place).
 
 ## Not verified here
 
-- **The APK was not installed or run on a phone or Android emulator.** No Android device was attached to this workspace, so install, touch feel, WebView behaviour, thermals and real frame rate still need a device test.
-- **No real-hardware performance measurement.** The cloud browser uses software rendering (about 2-4 fps), which says nothing about phone speed. The scene counters and streaming behaviour were checked there, but the real frame rate, thermals, battery use and how the 150 m draw distance looks on a phone screen still need a device test.
-- **The emulated phone screen ran in a software renderer, so the pixel ratios were only seen at the fallback floor (Low 0.75, Medium 0.95) or briefly at load (1.55-1.8).** The sharpness at 1.75-2.5 on a real phone GPU and the frame rate of each tier on a real phone are not measured here. The default Medium tier is lighter than the earlier phone profile (128 m view instead of 150 m, pixel ratio cap 1.75 instead of 2.5, 1024 px shadows refreshed every second frame), but it has not been timed on a phone.
-- **Only a debug-signed APK exists.** A Play Store release needs your own keystore, signing configuration, and an app bundle.
+- **The APK was not installed or run on a phone or Android emulator.** No Android device is attached to this workspace: install, touch feel, WebView behaviour, thermals and real frame rate still need a device test.
+- **“100% lag free on all devices” cannot be guaranteed or measured here.** The cloud browser uses software WebGL (1–5 fps), which says nothing about phone GPU speed. What was checked is the structure: phone default Medium, automatic tier drop when the frame rate stays low (unless the player picked a tier), adaptive resolution, nearby-only NPCs with simple bodies, streamed cells, pooled bubbles and no NPC shadows. The real frame rate of each tier on low-end, mid-range and high-end phones is still unknown.
+- **NPC run-time behaviour was seen over short windows in the software renderer.** Long-run stability (hours of play), walking routes on every street, and how the stylised people and Urdu bubbles look and read on a real phone screen were not checked on hardware.
+- **Only a debug-signed APK exists.** A Play Store release needs your own keystore, signing configuration and an app bundle.
 
 ## Troubleshooting
 
-- If the touch controls do not appear on a phone, confirm the page is in touch mode (`document.body.classList.contains('touch')`) and add `?touch=1` to force it.
-- If Gradle reports a missing SDK, install Android SDK Platform 37 and Build-Tools through Android Studio's SDK Manager, or set `ANDROID_HOME`.
-- If the Android build uses Java 17 or older, install JDK 21 and set `JAVA_HOME` to it.
-- If a phone is slow, close other apps and tap the gear button next to the minimap to switch the graphics quality to Low. The choice is saved on the device. You can also check `window.__game.getState()` (`quality`, `drawCalls`, `triangles`, `loadedCells`, `pixelRatio`). The adaptive resolution lowers the pixel ratio on its own when the frame rate is low; the tier limits are in `qualityTier()` in `src/main.js`.
+- If a phone still feels slow, tap the gear button next to the minimap and pick **Low**. Low is also applied automatically when the default/selected tier cannot keep up and no manual tier was chosen. Check `window.__game.getState()` for `quality`, `autoQuality`, `npcs`, `drawCalls`, `triangles`, `loadedCells` and `pixelRatio`.
+- If the touch controls do not appear on a phone, confirm `document.body.classList.contains('touch')` and add `?touch=1` to force it.
+- If Urdu lines show empty boxes, confirm `fonts/NotoNastaliqUrdu-Regular.woff2` was copied next to `index.html` (it is bundled in `dist/fonts` and in the APK); the Roman Urdu line under each Urdu line is always readable.
+- If Gradle reports a missing SDK, install Android SDK Platform 37 and Build-Tools in Android Studio's SDK Manager, or set `ANDROID_HOME`. If it uses Java 17 or older, install JDK 21 and set `JAVA_HOME`.
+- Tier limits (draw distance, shadows, pixel ratio, NPC count) and the auto-drop threshold are in `qualityTier()` and the frame loop in `src/main.js`; NPC spots, routes and talk scripts are in `src/Npcs.js`.
