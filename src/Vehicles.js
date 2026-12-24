@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Traffic and driving.
@@ -22,14 +23,77 @@ const TRAFFIC_KINDS = [
 ];
 
 const DRIVE_SPECS = {
-  sedan: { max: 21, rev: 6, accel: 8.5, brake: 16, turn: 1.65, radius: 1.3, bike: false, cam: 2.8 },
-  hatchback: { max: 20, rev: 6, accel: 8.5, brake: 16, turn: 1.8, radius: 1.2, bike: false, cam: 2.6 },
-  suv: { max: 20, rev: 6, accel: 8, brake: 16, turn: 1.55, radius: 1.4, bike: false, cam: 3.0 },
-  pickup: { max: 19, rev: 6, accel: 7.5, brake: 15, turn: 1.5, radius: 1.45, bike: false, cam: 3.1 },
-  tuktuk: { max: 13, rev: 4, accel: 5.5, brake: 12, turn: 2.2, radius: 0.95, bike: false, cam: 2.2 },
-  motorcycle: { max: 25, rev: 3, accel: 11, brake: 18, turn: 2.5, radius: 0.55, bike: true, cam: 1.5 },
-  moped: { max: 19, rev: 3, accel: 8, brake: 16, turn: 2.6, radius: 0.5, bike: true, cam: 1.4 },
+  sedan: { max: 21, rev: 6, accel: 10, brake: 24, turn: 2.0, radius: 1.3, bike: false, cam: 2.8 },
+  hatchback: { max: 20, rev: 6, accel: 10, brake: 24, turn: 2.15, radius: 1.2, bike: false, cam: 2.6 },
+  suv: { max: 20, rev: 6, accel: 9.5, brake: 24, turn: 1.9, radius: 1.4, bike: false, cam: 3.0 },
+  pickup: { max: 19, rev: 6, accel: 9, brake: 23, turn: 1.85, radius: 1.45, bike: false, cam: 3.1 },
+  tuktuk: { max: 13, rev: 4, accel: 6.5, brake: 18, turn: 2.5, radius: 0.95, bike: false, cam: 2.2 },
+  motorcycle: { max: 25, rev: 3, accel: 12.5, brake: 26, turn: 2.8, radius: 0.55, bike: true, cam: 1.5 },
+  moped: { max: 19, rev: 3, accel: 9.5, brake: 24, turn: 2.9, radius: 0.5, bike: true, cam: 1.4 },
 };
+
+// --- Cheap low-poly drivers for traffic vehicles (one mesh, vertex colours) ---
+const DRIVER_SHIRTS = [0xd9d4c8, 0x3f7fc4, 0xc4574b, 0xe0b23c, 0x4d9a6b, 0x7a5aa6];
+const DRIVER_SKINS = [0xc68e63, 0xb97b52, 0xa96f48, 0x8d5a3a, 0xdcae86];
+const DRIVER_HAIR = 0x1b1917;
+const DRIVER_BOTTOM = 0x33404f;
+
+function paintGeo(geo, hex) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (geo.index) geo.dispose();
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  const c = new THREE.Color(hex);
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return g;
+}
+
+function limbGeo(a, b, r, hex) {
+  const va = new THREE.Vector3(...a);
+  const vb = new THREE.Vector3(...b);
+  const d = vb.clone().sub(va);
+  const g = new THREE.CylinderGeometry(r, r * 0.9, d.length(), 6, 1);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+  g.translate((va.x + vb.x) / 2, (va.y + vb.y) / 2, (va.z + vb.z) / 2);
+  return paintGeo(g, hex);
+}
+
+/** Driver / rider figure facing +Z, origin at the hips. Kept very light (about 500 triangles). */
+function buildDriverGeometry(bike, variant) {
+  const shirt = DRIVER_SHIRTS[variant % DRIVER_SHIRTS.length];
+  const skin = DRIVER_SKINS[(variant * 3 + 1) % DRIVER_SKINS.length];
+  const parts = [];
+  const add = (g, hex) => parts.push(paintGeo(g, hex));
+  if (bike) {
+    add(new THREE.CylinderGeometry(0.155, 0.17, 0.5, 7).rotateX(0.2).translate(0, 0.26, 0.04), shirt);
+    add(new THREE.SphereGeometry(0.108, 9, 7).translate(0, 0.61, 0.12), skin);
+    add(new THREE.SphereGeometry(0.115, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 0.635, 0.1), DRIVER_HAIR);
+    add(limbGeo([0.185, 0.42, 0.06], [0.21, 0.25, 0.34], 0.05, shirt));
+    add(limbGeo([0.21, 0.25, 0.34], [0.205, 0.17, 0.56], 0.045, skin));
+    add(limbGeo([-0.185, 0.42, 0.06], [-0.21, 0.25, 0.34], 0.05, shirt));
+    add(limbGeo([-0.21, 0.25, 0.34], [-0.205, 0.17, 0.56], 0.045, skin));
+    add(limbGeo([0.1, -0.02, 0.0], [0.2, -0.2, 0.3], 0.075, DRIVER_BOTTOM));
+    add(limbGeo([0.2, -0.2, 0.3], [0.22, -0.52, 0.16], 0.06, DRIVER_BOTTOM));
+    add(limbGeo([-0.1, -0.02, 0.0], [-0.2, -0.2, 0.3], 0.075, DRIVER_BOTTOM));
+    add(limbGeo([-0.2, -0.2, 0.3], [-0.22, -0.52, 0.16], 0.06, DRIVER_BOTTOM));
+  } else {
+    add(new THREE.CylinderGeometry(0.15, 0.17, 0.44, 7).translate(0, 0.2, 0), shirt);
+    add(new THREE.SphereGeometry(0.105, 9, 7).translate(0, 0.52, 0.02), skin);
+    add(new THREE.SphereGeometry(0.112, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 0.54, 0.0), DRIVER_HAIR);
+    add(limbGeo([0.185, 0.38, 0.02], [0.14, 0.24, 0.3], 0.05, shirt));
+    add(limbGeo([-0.185, 0.38, 0.02], [-0.14, 0.24, 0.3], 0.05, shirt));
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  merged.computeBoundingSphere();
+  return merged;
+}
 
 function nodeKey(x, z) {
   return `${Math.round(x * 2)}|${Math.round(z * 2)}`;
@@ -134,7 +198,45 @@ export class VehicleSystem {
     scene.add(this.headlightTarget);
     this.headlight.target = this.headlightTarget;
 
+    // Low-poly drivers for traffic cars, rickshaws and bikes (so NPCs are seen
+    // riding and driving, not empty vehicles).
+    this.driverMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.driverGeos = { car: [], bike: [] };
+    for (let i = 0; i < 4; i++) {
+      this.driverGeos.car.push(buildDriverGeometry(false, i));
+      this.driverGeos.bike.push(buildDriverGeometry(true, i));
+    }
     for (let i = 0; i < 10; i++) this.traffic.push(this._makeSlot());
+  }
+
+  /** Adds a small visible driver / rider inside a traffic vehicle. */
+  _addDriver(car) {
+    const made = car.obj;
+    if (!made || !made.group) return;
+    if (car.driver) {
+      made.group.remove(car.driver);
+      car.driver = null;
+    }
+    const k = car.kind;
+    if (!k) return;
+    const bike = !!k.bike;
+    const w = made.width || 1.7;
+    const h = made.height || 1.45;
+    const d = made.depth || 4.2;
+    const variant = Math.floor(Math.random() * this.driverGeos[bike ? 'bike' : 'car'].length);
+    const mesh = new THREE.Mesh(this.driverGeos[bike ? 'bike' : 'car'][variant], this.driverMat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    if (bike) {
+      mesh.position.set(0, Math.max(0.52, h * 0.62), -d * 0.12);
+    } else if (k.type === 'tuktuk') {
+      mesh.position.set(0, Math.max(0.5, h * 0.34), d * 0.16);
+    } else {
+      // right-hand drive (Pakistan): driver sits on the right side (-X when facing +Z)
+      mesh.position.set(-w * 0.2, Math.max(0.42, h * 0.34), -d * 0.03);
+    }
+    made.group.add(mesh);
+    car.driver = mesh;
   }
 
   _makeSlot() {
@@ -145,7 +247,7 @@ export class VehicleSystem {
     made.group.visible = false;
     made.group.rotation.order = 'YXZ';
     this.scene.add(made.group);
-    return {
+    const slot = {
       kind,
       obj: made,
       visible: false,
@@ -158,7 +260,10 @@ export class VehicleSystem {
       turnT: 0,
       hornCd: 4 + Math.random() * 10,
       onRoad: false,
+      driver: null,
     };
+    this._addDriver(slot);
+    return slot;
   }
 
   setTrafficCount(n) {
@@ -236,6 +341,8 @@ export class VehicleSystem {
     made.group.rotation.order = 'YXZ';
     this.scene.add(made.group);
     car.obj = made;
+    car.driver = null;
+    this._addDriver(car);
   }
 
   nearestParked(px, pz, maxR = 3.4) {
@@ -298,17 +405,27 @@ export class VehicleSystem {
     const spec = d.spec;
     const th = clamp(throttle * (boost ? 1 : 1), -1, 1);
     const maxSpeed = spec.max * (boost ? 1.12 : 1);
-    if (th > 0.02) d.speed += spec.accel * th * dt;
-    else if (th < -0.02) d.speed += spec.accel * 0.75 * th * dt;
-    if (brake) d.speed -= Math.sign(d.speed) * Math.min(Math.abs(d.speed), spec.brake * dt);
-    d.speed -= d.speed * (0.5 + Math.abs(d.speed) * 0.018) * dt;
-    if (Math.abs(th) < 0.02 && Math.abs(d.speed) < 0.2) d.speed = 0;
+    const braking = !!brake;
+    if (braking) {
+      // BRAKE stops hard first; once the car is (almost) stopped it reverses.
+      if (d.speed > 0.5) d.speed = Math.max(0, d.speed - spec.brake * dt);
+      else if (d.speed < -0.5) d.speed = Math.min(0, d.speed + spec.brake * dt);
+      else d.speed -= spec.accel * 0.62 * dt;
+    } else {
+      if (th > 0.02) d.speed += spec.accel * th * dt;
+      else if (th < -0.02) d.speed += spec.accel * 0.75 * th * dt;
+    }
+    if (!braking) d.speed -= d.speed * (0.5 + Math.abs(d.speed) * 0.018) * dt;
+    if (!braking && Math.abs(th) < 0.02 && Math.abs(d.speed) < 0.2) d.speed = 0;
+    if (braking && Math.abs(d.speed) < 0.08) d.speed = 0;
     d.speed = clamp(d.speed, -spec.rev, maxSpeed);
 
     const sp = Math.abs(d.speed);
-    const steerGain = Math.min(1, sp / 4.5) * (1 - Math.min(0.5, sp / (spec.max * 3.0)));
-    d.steer = damp(d.steer, steer, 9, dt);
-    d.heading += d.steer * spec.turn * steerGain * Math.sign(d.speed) * dt;
+    // Light, quick steering at low speed; calmer at high speed.
+    const steerGain = Math.min(1, 0.3 + sp / 2.2) * (1 - Math.min(0.45, sp / (spec.max * 2.6)));
+    d.steer = damp(d.steer, steer, 11, dt);
+    // steer +1 = right on screen (the camera sits behind the vehicle)
+    d.heading -= d.steer * spec.turn * steerGain * Math.sign(d.speed) * dt;
 
     const fx = Math.sin(d.heading);
     const fz = Math.cos(d.heading);
@@ -381,7 +498,7 @@ export class VehicleSystem {
     g.position.x = d.x;
     g.position.z = d.z;
     g.rotation.y = d.heading;
-    g.rotation.z = d.isBike ? -d.steer * 0.34 * Math.min(1, sp / 7) : 0;
+    g.rotation.z = d.isBike ? d.steer * 0.36 * Math.min(1, 0.25 + sp / 7) : 0;
 
     if (this.audio) this.audio.engineUpdate(d.speed, spec.max, Math.abs(th));
     if (this.headlight) {

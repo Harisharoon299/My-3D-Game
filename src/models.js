@@ -102,12 +102,13 @@ function finishMaterial(src, name, bodyOpts) {
   const m = src.clone();
   m.envMapIntensity = 0.9;
   if (/glass|window/i.test(name)) {
+    // Light, see-through glass so the driver / rider can be seen inside.
     m.transparent = true;
-    m.opacity = 0.78;
-    m.color.set(0x27363f);
+    m.opacity = 0.24;
+    m.color.set(0x9fc2d4);
     m.roughness = 0.06;
-    m.metalness = 0.55;
-    m.envMapIntensity = 1.6;
+    m.metalness = 0.25;
+    m.envMapIntensity = 0.9;
     m.depthWrite = false;
   } else if (/_body_pbr/i.test(name)) {
     return paintMaterial(src, bodyOpts);

@@ -1061,7 +1061,7 @@ export class KarachiNpcs {
   }
 
   setMaxActive(n) {
-    this.maxActive = Math.max(4, n | 0);
+    this.maxActive = Math.max(1, n | 0);
     this.activationTimer = 0;
   }
 

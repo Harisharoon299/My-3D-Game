@@ -24,12 +24,20 @@ export class GameAudio {
     this.master = null;
     this.muted = false;
     this.started = false;
-    this.engine = null;
     this.ambient = null;
     this.lastStep = 0;
     this.lastSpeak = 0;
     this.lastHorn = 0;
     this.azanUntil = 0;
+    // Bundled human-like voice clips (public/audio/voice) and the recorded Azan
+    // (public/audio/azan.mp3). These play instead of the robotic phone TTS.
+    this.voiceBase = `${import.meta.env.BASE_URL}audio/voice/`;
+    this.voiceIndex = null;
+    this.voiceBuffers = new Map();
+    this.voiceSrc = null;
+    this.voiceToken = 0;
+    this.azanSrc = null;
+    this.azanBuffer = null;
     this.speechOK =
       typeof window !== 'undefined' &&
       'speechSynthesis' in window &&
@@ -47,6 +55,66 @@ export class GameAudio {
       }
     }
     if (this.native) this._initNative();
+    this._loadVoiceIndex();
+  }
+
+  /** Loads the list of bundled voice clips (Urdu line -> male / female file). */
+  _loadVoiceIndex() {
+    if (typeof fetch !== 'function') return;
+    fetch(`${this.voiceBase}index.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j && typeof j === 'object') this.voiceIndex = j;
+      })
+      .catch(() => { /* fall back to the speech engine */ });
+  }
+
+  /** Fetches and decodes a clip once; keeps only the last 20 decoded clips in RAM. */
+  async _clipBuffer(url) {
+    const cached = this.voiceBuffers.get(url);
+    if (cached) {
+      this.voiceBuffers.delete(url);
+      this.voiceBuffers.set(url, cached);
+      return cached;
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`clip ${res.status}`);
+    const data = await res.arrayBuffer();
+    const buf = await new Promise((resolve, reject) => {
+      const p = this.ctx.decodeAudioData(data, resolve, reject);
+      if (p && p.catch) p.catch(reject);
+    });
+    this.voiceBuffers.set(url, buf);
+    while (this.voiceBuffers.size > 20) {
+      const oldest = this.voiceBuffers.keys().next().value;
+      this.voiceBuffers.delete(oldest);
+    }
+    return buf;
+  }
+
+  /** Plays a decoded buffer through the master gain (so mute works). */
+  _startBuffer(buf, volume, rate = 1, maxMs = 0) {
+    if (!this._ready() || !buf) return null;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = volume;
+    src.connect(g).connect(this.master);
+    src.start();
+    return { src, g, until: performance.now() + (maxMs || (buf.duration * 1000) / rate + 250) };
+  }
+
+  _stopVoice() {
+    if (!this.voiceSrc) return;
+    try { this.voiceSrc.src.stop(); } catch { /* already ended */ }
+    this.voiceSrc = null;
+  }
+
+  _stopAzanSrc() {
+    if (!this.azanSrc) return;
+    try { this.azanSrc.src.stop(); } catch { /* already ended */ }
+    this.azanSrc = null;
   }
 
   /** Loads the Capacitor native TextToSpeech plugin on Android / iOS. */
@@ -339,16 +407,48 @@ export class GameAudio {
    */
   speakNpc(line, dist = 10, seed = 0, voice = {}) {
     if (this.muted) return false;
+    if (!line) return false;
     const now = performance.now();
     if (now < this.azanUntil) return false;
     if (now < this.busyUntil) return false;
-    if (now - this.lastSpeak < 1900) return false;
+    if (now - this.lastSpeak < 1700) return false;
     const text = line.ro || line.ur || '';
     const vol = Math.max(0.35, Math.min(1, 1 - dist / 34));
     let pitch = 0.86 + ((seed * 7) % 10) * 0.035;
     if (voice.kid) pitch = Math.min(1.6, pitch + 0.35);
     else if (voice.female) pitch = Math.min(1.45, pitch + 0.22);
-    const ms = Math.min(6000, Math.max(1300, text.length * 62));
+    const ms = Math.min(6500, Math.max(1400, text.length * 66));
+    this.lastSpeak = now;
+
+    // 0. Bundled human-like Urdu clips: a male and a female voice per line.
+    const entry = this.voiceIndex && line.ur ? this.voiceIndex[line.ur] : null;
+    if (entry && this._ready()) {
+      const file = voice.female || voice.kid ? entry.f || entry.m : entry.m || entry.f;
+      if (file) {
+        this._stopVoice();
+        const token = ++this.voiceToken;
+        this.busyUntil = now + ms;
+        this.engine = 'voice';
+        const rate = voice.kid ? 1.16 : (voice.female ? 1.01 : 0.98) + ((seed % 5) - 2) * 0.012;
+        const url = this.voiceBase + file;
+        this._clipBuffer(url)
+          .then((buf) => {
+            if (token !== this.voiceToken || this.muted || !this._ready()) return;
+            this.voiceSrc = this._startBuffer(buf, vol, rate, ms);
+          })
+          .catch((err) => {
+            console.warn('[audio] voice clip failed, using speech engine', err);
+            if (token === this.voiceToken && !this.muted) this._speakFallback(text, pitch, vol, now, ms);
+          });
+        return 'voice';
+      }
+    }
+    this.voiceToken++;
+    return this._speakFallback(text, pitch, vol, now, ms);
+  }
+
+  /** Old path: native TTS, then browser speech, then the synthesised mumble. */
+  _speakFallback(text, pitch, vol, now, ms) {
     this.lastSpeak = now;
 
     // 1. Android / iOS native speech engine
@@ -436,8 +536,36 @@ export class GameAudio {
    */
   azan(prayer = 'Zuhr') {
     this.azanStop();
-    this.azanUntil = performance.now() + 45000;
+    this.azanUntil = performance.now() + 60000;
     if (this.muted) return;
+    // Real recorded Azan (human muezzin, CC0, see README credits).
+    this.engineAzan = 'clip';
+    this._playAzanClip();
+  }
+
+  async _playAzanClip() {
+    try {
+      if (!this._ready()) throw new Error('audio locked');
+      if (!this.azanBuffer) {
+        const res = await fetch(`${import.meta.env.BASE_URL}audio/azan.mp3`);
+        if (!res.ok) throw new Error(`azan ${res.status}`);
+        const data = await res.arrayBuffer();
+        this.azanBuffer = await new Promise((resolve, reject) => {
+          const p = this.ctx.decodeAudioData(data, resolve, reject);
+          if (p && p.catch) p.catch(reject);
+        });
+      }
+      if (this.muted) return;
+      this._stopAzanSrc();
+      this.azanSrc = this._startBuffer(this.azanBuffer, 0.95, 1, 160000);
+    } catch (err) {
+      console.warn('[audio] azan recording unavailable, speech fallback', err);
+      if (!this.muted) this._azanFallback();
+    }
+  }
+
+  /** Used only when the recorded Azan file cannot be loaded. */
+  _azanFallback() {
     const phrases = [
       'Allahu Akbar, Allahu Akbar',
       'Allahu Akbar, Allahu Akbar',
@@ -490,6 +618,7 @@ export class GameAudio {
 
   azanStop() {
     this.azanPhrases = null;
+    this._stopAzanSrc();
     if (this.tts) {
       try { Promise.resolve(this.tts.stop()).catch(() => {}); } catch { /* ignore */ }
     }

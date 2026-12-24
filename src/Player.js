@@ -412,7 +412,42 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
   let idleTime = 0;
   let wasIdle = false;
 
-  function update(dt, { x, y, z, facing, speed, running, grounded, vy }) {
+  // --- Riding / driving pose: keeps the character visible on bikes and in cars ---
+  const _rideDir = new THREE.Vector3();
+  const _yAxis = new THREE.Vector3(0, 1, 0);
+  function poseLimb(parent, child, x, y, z, yaw) {
+    const a = bones[parent];
+    const b = bones[child];
+    if (!a || !b) return;
+    _rideDir.set(x, y, z).normalize().applyAxisAngle(_yAxis, yaw);
+    aimBone(a, b, _rideDir, 1);
+  }
+  function ridingPose(ride) {
+    const yaw = root.rotation.y;
+    if (ride === 'bike') {
+      // sitting on the seat, knees forward, hands on the handlebar
+      poseLimb('LeftUpLeg', 'LeftLeg', 0.28, -0.62, 0.78, yaw);
+      poseLimb('RightUpLeg', 'RightLeg', -0.28, -0.62, 0.78, yaw);
+      poseLimb('LeftLeg', 'LeftFoot', 0.05, -1, -0.12, yaw);
+      poseLimb('RightLeg', 'RightFoot', -0.05, -1, -0.12, yaw);
+      poseLimb('LeftArm', 'LeftForeArm', 0.3, -0.5, 0.62, yaw);
+      poseLimb('RightArm', 'RightForeArm', -0.3, -0.5, 0.62, yaw);
+      poseLimb('LeftForeArm', 'LeftHand', -0.1, -0.08, 1, yaw);
+      poseLimb('RightForeArm', 'RightHand', 0.1, -0.08, 1, yaw);
+    } else {
+      // seated in the car: thighs forward, shins down, hands on the steering wheel
+      poseLimb('LeftUpLeg', 'LeftLeg', 0.1, -0.12, 1, yaw);
+      poseLimb('RightUpLeg', 'RightLeg', -0.1, -0.12, 1, yaw);
+      poseLimb('LeftLeg', 'LeftFoot', 0.03, -1, 0.28, yaw);
+      poseLimb('RightLeg', 'RightFoot', -0.03, -1, 0.28, yaw);
+      poseLimb('LeftArm', 'LeftForeArm', 0.18, -0.62, 0.78, yaw);
+      poseLimb('RightArm', 'RightForeArm', -0.18, -0.62, 0.78, yaw);
+      poseLimb('LeftForeArm', 'LeftHand', -0.4, 0.12, 0.9, yaw);
+      poseLimb('RightForeArm', 'RightHand', 0.4, 0.12, 0.9, yaw);
+    }
+  }
+
+  function update(dt, { x, y, z, facing, speed, running, grounded, vy, ride = null, steer = 0 }) {
     root.position.set(x, y, z);
     root.rotation.y = facing;
 
@@ -445,10 +480,22 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
     // In the air, tilt the body slightly with vertical speed.
     wrapper.rotation.x = -airBlend * 0.04 + THREE.MathUtils.clamp(vy * 0.006, -0.05, 0.05) * airBlend;
 
+    if (ride) {
+      // The player sits on the bike seat / in the car driver seat instead of
+      // vanishing. The bike lean follows the steering, the car body hides the legs.
+      wrapper.position.y = ride === 'bike' ? -0.17 : -0.42;
+      wrapper.rotation.x = ride === 'bike' ? 0.1 : airBlend * 0;
+      wrapper.rotation.z = ride === 'bike' ? -steer * 0.3 : 0;
+      ridingPose(ride);
+    } else {
+      wrapper.position.y = 0;
+      wrapper.rotation.z = 0;
+    }
+
     blob.position.set(x, 0.055, z);
-    const blobScale = grounded ? 1 : Math.max(0.55, 1 - y * 0.16);
+    const blobScale = ride ? 0.001 : grounded ? 1 : Math.max(0.55, 1 - y * 0.16);
     blob.scale.setScalar(blobScale);
-    blob.material.opacity = grounded ? 0.72 : 0.35 * blobScale;
+    blob.material.opacity = ride ? 0 : grounded ? 0.72 : 0.35 * blobScale;
   }
 
   return {

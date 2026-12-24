@@ -57,8 +57,8 @@ function qualityTier(name) {
   if (name === 'low') {
     return {
       name, label: 'Low',
-      maxDpr: Math.min(deviceDpr, 0.95), floorDpr: 0.65,
-      draw: 78, fogNear: 32, fogFar: 94, far: 300,
+      maxDpr: Math.min(deviceDpr, 0.9), floorDpr: 0.6,
+      draw: 70, fogNear: 32, fogFar: 90, far: 280,
       shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
       minimapEvery: 6, budget: 2, snapBudget: 32, aniso: 2, npc: 2,
     };
@@ -66,28 +66,28 @@ function qualityTier(name) {
   if (name === 'high') {
     return {
       name, label: 'High',
-      maxDpr: isHandset ? Math.min(deviceDpr, 2) : Math.min(deviceDpr, 2),
-      floorDpr: isHandset ? 1.1 : 2,
-      draw: isHandset ? 140 : 760,
-      fogNear: isHandset ? 52 : 150, fogFar: isHandset ? 160 : 800,
-      far: isHandset ? 420 : 1800,
-      shadow: 2048, shadowRefresh: isHandset ? 2 : 1, skyOct: 4, pbrMaps: true,
-      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 6,
+      maxDpr: isHandset ? Math.min(deviceDpr, 1.75) : Math.min(deviceDpr, 2),
+      floorDpr: isHandset ? 1.0 : 2,
+      draw: isHandset ? 130 : 760,
+      fogNear: isHandset ? 50 : 150, fogFar: isHandset ? 150 : 800,
+      far: isHandset ? 400 : 1800,
+      shadow: 2048, shadowRefresh: isHandset ? 3 : 1, skyOct: 4, pbrMaps: true,
+      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 5,
     };
   }
   return {
     name: 'medium', label: 'Medium',
-    maxDpr: isHandset ? Math.min(deviceDpr, 1.4) : Math.min(deviceDpr, 1.5),
-    floorDpr: isHandset ? 0.8 : 1,
-    draw: isHandset ? 112 : 220,
-    fogNear: isHandset ? 44 : 90, fogFar: isHandset ? 126 : 280,
-    far: isHandset ? 340 : 600,
-    shadow: 1024, shadowRefresh: 3, skyOct: 3, pbrMaps: true,
-    minimapEvery: 4, budget: 2, snapBudget: 42, aniso: 4, npc: 3,
+    maxDpr: isHandset ? Math.min(deviceDpr, 1.2) : Math.min(deviceDpr, 1.5),
+    floorDpr: isHandset ? 0.7 : 1,
+    draw: isHandset ? 96 : 220,
+    fogNear: isHandset ? 38 : 90, fogFar: isHandset ? 108 : 280,
+    far: isHandset ? 300 : 600,
+    shadow: 1024, shadowRefresh: 4, skyOct: 2, pbrMaps: !isHandset,
+    minimapEvery: 6, budget: 2, snapBudget: 42, aniso: 2, npc: 3,
   };
 }
 function trafficCountFor(name) {
-  return name === 'low' ? 2 : name === 'medium' ? 3 : 5;
+  return name === 'low' ? 1 : name === 'medium' ? 2 : 4;
 }
 function initialQuality() {
   const fromUrl = (params.get('quality') || '').toLowerCase();
@@ -150,7 +150,7 @@ async function init() {
   renderer.setPixelRatio(renderScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = quality.shadow > 0;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isHandset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   // On lighter tiers the shadow map is refreshed every few frames instead of every frame.
   renderer.shadowMap.autoUpdate = quality.shadowRefresh <= 1;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -362,7 +362,7 @@ async function init() {
     subtitleNameEl.textContent = name || '';
     subtitleTextEl.textContent = line.ro || line.ur || '';
     subtitleEl.classList.remove('hidden');
-    const ms = Math.max(2800, (line.ro || line.ur || '').length * 65 + 1200 + extra);
+    const ms = Math.max(3200, (line.ro || line.ur || '').length * 72 + 1600 + extra);
     subtitleTimer = ms;
   }
   npcs.onSpeak = (line, x, z, seed, voice) => {
@@ -686,9 +686,9 @@ async function init() {
     // ---- Driving: steer the car / rickshaw / bike and follow with the camera ----
     if (vehicles.driving) {
       // keyboard + joystick + the on-screen GAS / BRAKE / LEFT / RIGHT buttons
-      const throttle = clamp(-iy + (input.gas ? 1 : 0) - (input.brake ? 1 : 0), -1, 1);
+      const throttle = clamp(-iy + (input.gas ? 1 : 0), -1, 1);
       const steer = clamp(ix + (input.steerR ? 1 : 0) - (input.steerL ? 1 : 0), -1, 1);
-      const d2 = vehicles.drive(dt, { throttle, steer, boost: runHeld, px: state.pos.x, pz: state.pos.z });
+      const d2 = vehicles.drive(dt, { throttle, steer, brake: input.brake, boost: runHeld, px: state.pos.x, pz: state.pos.z });
       if ((jumpQueued || hornQueued) && audio) {
         audio.horn(d2.isBike ? 0.22 : 0.36);
       }
@@ -702,22 +702,31 @@ async function init() {
       state.speed = Math.abs(d2.speed);
       state.running = runHeld && state.speed > 8;
       state.facing = d2.heading;
+      // Keep the character visible as the rider on bikes and the driver in cars.
+      player.root.visible = true;
+      player.blob.visible = false;
+      // In a car the driver sits on the right-hand seat (Pakistan right-hand drive).
+      let pvx = d2.x;
+      let pvz = d2.z;
+      if (!d2.isBike) {
+        const off = 0.36 * ((d2.parked?.width || 1.8) / 1.8);
+        pvx -= Math.cos(d2.heading) * off;
+        pvz += Math.sin(d2.heading) * off;
+      }
+      player.update(dt, {
+        x: pvx, y: 0, z: pvz, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
+        ride: d2.isBike ? 'bike' : 'car', steer: d2.steer,
+      });
       // camera swings behind the vehicle
       const wantYaw = d2.heading + Math.PI;
       let dyaw = wantYaw - state.yaw;
       dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-      state.yaw += dyaw * Math.min(1, dt * (Math.abs(d2.speed) > 1.5 ? 3.4 : 0.9));
+      state.yaw += dyaw * Math.min(1, dt * (Math.abs(d2.speed) > 1.5 ? 5 : 2.2));
       state.pitch = clamp(state.pitch, 0.12, 0.42);
-      if (player.root.visible) {
-        player.root.visible = false;
-        player.blob.visible = false;
-      }
       return;
     }
-    if (!player.root.visible) {
-      player.root.visible = true;
-      player.blob.visible = true;
-    }
+    if (!player.root.visible) player.root.visible = true;
+    if (!player.blob.visible) player.blob.visible = true;
 
     const strength = mag < 0.1 ? 0 : clamp((mag - 0.1) / 0.8, 0, 1);
     const wantRun = runHeld && strength > 0.15;
@@ -1157,7 +1166,7 @@ async function init() {
     // local people walk, work and talk in Urdu while the player is near them
     // indoors the city is unloaded, so more of the jamaat / family can be shown
     const insideNow = interiors.locate(state.pos.x, state.pos.z);
-    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 10 : quality.name === 'medium' ? 7 : 5) : quality.npc;
+    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 8 : quality.name === 'medium' ? 5 : 4) : quality.npc;
     if (npcs.maxActive !== npcCap) npcs.setMaxActive(npcCap);
     npcs.setActiveRadius(insideNow ? (insideNow.startsWith('Home') ? 9 : 11) : 68);
     // people step aside / wait when a car or bike comes near
@@ -1328,7 +1337,12 @@ async function init() {
           arabic: !!(audio.arabicVoice || audio.nativeArabic),
           native: audio.nativeTTS,
           engine: audio.engine,
+          voiceClips: audio.voiceIndex ? Object.keys(audio.voiceIndex).length : 0,
+          azanClip: !!audio.azanBuffer,
         },
+        playerVisible: player.root.visible,
+        playerPos: { x: player.root.position.x, y: player.root.position.y, z: player.root.position.z },
+        trafficDrivers: vehicles.traffic.filter((c) => c.visible && c.driver).length,
         looks: looks.length,
         subtitle: subtitleEl && !subtitleEl.classList.contains('hidden') ? subtitleTextEl.textContent : null,
       };
@@ -1350,15 +1364,19 @@ async function init() {
       doAction();
       return this.getState();
     },
-    driveInput(throttle = 0, steer = 0, seconds = 1, boost = false) {
+    driveInput(throttle = 0, steer = 0, seconds = 1, boost = false, brake = false) {
       let left = seconds;
       while (left > 1e-6) {
         const dt = Math.min(1 / 60, left);
-        const d2 = vehicles.drive(dt, { throttle, steer, boost, px: state.pos.x, pz: state.pos.z });
+        const d2 = vehicles.drive(dt, { throttle, steer, brake, boost, px: state.pos.x, pz: state.pos.z });
         if (!d2) break;
         state.pos.x = d2.x;
         state.pos.z = d2.z;
         state.yaw = d2.heading + Math.PI;
+        player.update(dt, {
+          x: d2.x, y: 0, z: d2.z, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
+          ride: d2.isBike ? 'bike' : 'car', steer: d2.steer,
+        });
         updateCamera(dt);
         left -= dt;
       }
