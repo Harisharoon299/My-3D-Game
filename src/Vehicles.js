@@ -409,8 +409,9 @@ export class VehicleSystem {
     const braking = !!brake;
     if (braking) {
       // BRAKE stops hard first; once the car is (almost) stopped it reverses.
+      // Keep accelerating backwards until reverse top speed (do not brake the
+      // reverse itself back to zero, or the car only crawls at ~0.5 m/s).
       if (d.speed > 0.5) d.speed = Math.max(0, d.speed - spec.brake * dt);
-      else if (d.speed < -0.5) d.speed = Math.min(0, d.speed + spec.brake * dt);
       else d.speed -= spec.accel * 0.62 * dt;
     } else {
       if (th > 0.02) d.speed += spec.accel * th * dt;
@@ -418,7 +419,7 @@ export class VehicleSystem {
     }
     if (!braking) d.speed -= d.speed * (0.38 + Math.abs(d.speed) * 0.016) * dt;
     if (!braking && Math.abs(th) < 0.02 && Math.abs(d.speed) < 0.2) d.speed = 0;
-    if (braking && Math.abs(d.speed) < 0.08) d.speed = 0;
+    if (braking && d.speed > 0 && d.speed < 0.08) d.speed = 0;
     d.speed = clamp(d.speed, -spec.rev, maxSpeed);
 
     const sp = Math.abs(d.speed);
