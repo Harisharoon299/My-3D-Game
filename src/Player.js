@@ -447,7 +447,7 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
     }
   }
 
-  function update(dt, { x, y, z, facing, speed, running, grounded, vy, ride = null, steer = 0 }) {
+  function update(dt, { x, y, z, facing, speed, running, grounded, vy, ride = null, steer = 0, rideY = null }) {
     root.position.set(x, y, z);
     root.rotation.y = facing;
 
@@ -483,7 +483,7 @@ export async function createPlayer(scene, loader = new GLTFLoader()) {
     if (ride) {
       // The player sits on the bike seat / in the car driver seat instead of
       // vanishing. The bike lean follows the steering, the car body hides the legs.
-      wrapper.position.y = ride === 'bike' ? -0.17 : -0.42;
+      wrapper.position.y = ride === 'bike' ? -0.17 : (rideY ?? -0.42);
       wrapper.rotation.x = ride === 'bike' ? 0.1 : airBlend * 0;
       wrapper.rotation.z = ride === 'bike' ? -steer * 0.3 : 0;
       ridingPose(ride);

@@ -296,6 +296,20 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
               builder.box('pavers', sw, 0.16, sLen, { x: r.x1 + side * (r.width / 2 + sw / 2), y: 0.012, z: sMid, uv: 1.9, color: col });
               builder.box('concrete', 0.15, 0.22, sLen + 0.02, { x: r.x1 + side * (r.width / 2 + 0.04), y: 0.012, z: sMid, uv: 1.7, color: 0xc7bfb1 });
             }
+            // green grass verge and small street trees outside the sidewalk
+            const gw = 2.5;
+            const off = r.width / 2 + sw + gw / 2 + 0.12;
+            const gcol = [0x54a034, 0x62ac3c, 0x4b9630, 0x6bb544][Math.floor(rng() * 4)];
+            if (horizontal) {
+              builder.box('field', sLen, 0.03, gw, { x: sMid, y: 0.008, z: r.z1 + side * off, uv: 6, color: gcol });
+            } else {
+              builder.box('field', gw, 0.03, sLen, { x: r.x1 + side * off, y: 0.008, z: sMid, uv: 6, color: gcol });
+            }
+            for (let ts = 4 + rng() * 8; ts < sLen - 4; ts += 16 + rng() * 12) {
+              const tx = horizontal ? a + ga + ts : r.x1 + side * off;
+              const tz = horizontal ? r.z1 + side * off : a + ga + ts;
+              addTree(tx + (rng() - 0.5) * 0.6, tz + (rng() - 0.5) * 0.6, { small: rng() < 0.75, s: 0.72 + rng() * 0.4 });
+            }
           }
         }
 
@@ -1002,7 +1016,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   // ---------------------------------------------------------------------------
   // Open ground, fields and orchards
   // ---------------------------------------------------------------------------
-  const addField = ({ x, z, w, d, color = 0xa8a66f, tint = '#98a06d', orchard = 0, trees = false, seed }) => {
+  const addField = ({ x, z, w, d, color = 0x7cb356, tint = '#7ab257', orchard = 0, trees = false, seed }) => {
     const rr = mulberry32(seed ?? Math.floor(rng() * 1e9));
     builder.box('field', w, 0.035, d, { x, y: 0.012, z, uv: 9, color });
     mapData.fields.push({ x, z, w, d, tint });
@@ -1462,8 +1476,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   addEmptyPlot({ x: 14.1, z: -175.0, w: 16.0, d: 21.5, rot: 0, kind: 'garden' });
   addHouse({ x: 47.5, z: -175.0, w: 17.8, d: 21.5, rot: 0, floors: 1 });
   addHouse({ x: 66.5, z: -175.0, w: 17.8, d: 21.5, rot: 0, floors: 2, style: 'brick' });
-  addField({ x: 60, z: -197.5, w: 43, d: 22, color: 0x9d9a76, tint: '#9c9a73', trees: false });
-  addField({ x: -81.5, z: -186.3, w: 25, d: 44, color: 0x8f9a68, tint: '#8e9d6d', orchard: 7.2, seed: 501 });
+  addField({ x: 60, z: -197.5, w: 43, d: 22, color: 0x86b75e, tint: '#84b55c', trees: false });
+  addField({ x: -81.5, z: -186.3, w: 25, d: 44, color: 0x72b04c, tint: '#70ae4a', orchard: 7.2, seed: 501 });
   mapData.fields.push({ x: 68, z: -198, w: 26, d: 16, tint: '#a39c78' });
 
   // --- West strip along E1 Street (including HOME) ---
@@ -1534,15 +1548,15 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
 
   // --- Korangi Industrial Area, Empress Market, Mazar-e-Quaid on the right side ---
   addFactory({ x: 59.2, z: -82, w: 47.2, d: 60 });
-  addField({ x: 60, z: -28, w: 44, d: 26, color: 0x8f9a68, tint: '#8e9d6d', trees: true, seed: 601 });
+  addField({ x: 60, z: -28, w: 44, d: 26, color: 0x72b04c, tint: '#70ae4a', trees: true, seed: 601 });
   // Empress Market hall and its paved plaza (Saddar)
   addEmpressMarket({ x: 60, z: 14 });
   builder.box('pavers', 34, 0.09, 16, { x: 60, y: 0.05, z: 34, uv: 2.6, color: 0xe2d8c4 });
   for (const [tx, tz] of [[42.5, 27], [42.5, 41], [77.5, 27], [77.5, 41], [47, 44], [73, 44]]) addTree(tx, tz, { s: 0.95 });
   // Mazar-e-Quaid with its plaza, flag and gardens
   addMazar({ x: 60, z: 96 });
-  builder.box('field', 44, 0.03, 64, { x: 60, y: 0.011, z: 86, uv: 9, color: 0x9d9c6e });
-  mapData.fields.push({ x: 60, z: 86, w: 44, d: 64, tint: '#9a9b6e' });
+  builder.box('field', 44, 0.03, 64, { x: 60, y: 0.011, z: 86, uv: 9, color: 0x7cb658 });
+  mapData.fields.push({ x: 60, z: 86, w: 44, d: 64, tint: '#78b454' });
   for (const [tx, tz] of [[40, 70], [80, 70], [40, 112], [80, 112], [44, 88], [76, 88], [46, 60], [74, 60]]) addTree(tx, tz, { s: 1.0 });
 
   // --- Lower blocks ---
@@ -1554,9 +1568,9 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   addEmptyPlot({ x: 14.0, z: 65.5, w: 16.4, d: 27.0, rot: PI, kind: 'garden' });
   addHouse({ x: -2.8, z: 104.6, w: 16.4, d: 27.0, rot: 0, floors: 2 });
   addConstruction({ x: 14.0, z: 104.6, w: 16.4, d: 27.0, rot: 0, seed: 1201 });
-  addField({ x: -86.5, z: 86, w: 21, d: 62, color: 0x989a67, tint: '#9a9b69', orchard: 8.5, seed: 701 });
+  addField({ x: -86.5, z: 86, w: 21, d: 62, color: 0x76b351, tint: '#74b14f', orchard: 8.5, seed: 701 });
   addField({ x: -88, z: 143, w: 21, d: 31, color: 0xb7a975, tint: '#b4a776', seed: 702 });
-  addField({ x: 60, z: 151, w: 40, d: 34, color: 0x8f9a68, tint: '#8e9d6d', seed: 703, trees: false });
+  addField({ x: 60, z: 151, w: 40, d: 34, color: 0x72b04c, tint: '#70ae4a', seed: 703, trees: false });
   // Teen Talwar roundabout in its park (Clifton)
   addTeenTalwar({ x: 60, z: 151 });
   for (const [tx, tz] of [[43, 137], [77, 137], [42, 166], [78, 166], [49, 168], [72, 168]]) addPalm(tx, tz, 0.95);
@@ -1578,7 +1592,7 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
 
   // --- North fringe ---
   addField({ x: -50, z: -233, w: 92, d: 22, color: 0xa59a76, tint: '#a69b77', trees: true, seed: 721 });
-  addField({ x: 45, z: -233, w: 76, d: 22, color: 0x97936e, tint: '#999570', seed: 722, trees: true });
+  addField({ x: 45, z: -233, w: 76, d: 22, color: 0x7db858, tint: '#7bb656', seed: 722, trees: true });
 
   // --- East of Hub Dam Road ---
   addHouse({ x: 115.0, z: -191, w: 22.0, d: 21.0, rot: -HALF_PI, floors: 1 });
@@ -1591,8 +1605,8 @@ export async function buildWorld(scene, textures, materials, timeUniform, stream
   addHouse({ x: 113.8, z: 100, w: 22.5, d: 20.0, rot: -HALF_PI, floors: 1 });
   addHouse({ x: 113.8, z: 148, w: 22.5, d: 20.0, rot: -HALF_PI, floors: 2, style: 'brick' });
   addField({ x: 137.0, z: 100, w: 24, d: 84, color: 0xb7aa76, tint: '#b6aa77', seed: 802 });
-  addField({ x: 127, z: 203, w: 42, d: 44, color: 0x989a6b, tint: '#979a6c', trees: true, seed: 803 });
-  addField({ x: 139, z: -112, w: 18, d: 30, color: 0x9fa071, tint: '#9fa071', seed: 804 });
+  addField({ x: 127, z: 203, w: 42, d: 44, color: 0x72b14d, tint: '#70af4b', trees: true, seed: 803 });
+  addField({ x: 139, z: -112, w: 18, d: 30, color: 0x7eb95a, tint: '#7cb758', seed: 804 });
   addField({ x: 100, z: 204, w: 22, d: 44, color: 0xc2ae82, tint: '#c0ad82', seed: 805, trees: true });
 
   // Parked vehicles are real GLB models and are placed once their files have loaded (see below).

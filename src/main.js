@@ -32,6 +32,10 @@ const soundBtn = document.getElementById('soundBtn');
 const subtitleEl = document.getElementById('subtitle');
 const subtitleNameEl = document.getElementById('subtitleName');
 const subtitleTextEl = document.getElementById('subtitleText');
+const subtitleUrduEl = document.getElementById('subtitleUrdu');
+// A person speaks (voice + subtitle) only when the player is this close, so
+// voices from far-away NPCs across the street never play.
+const VOICE_RANGE = 15;
 
 const params = new URLSearchParams(window.location.search);
 const coarsePointer =
@@ -361,14 +365,18 @@ async function init() {
     if (!subtitleEl) return;
     subtitleNameEl.textContent = name || '';
     subtitleTextEl.textContent = line.ro || line.ur || '';
+    if (subtitleUrduEl) subtitleUrduEl.textContent = line.ur && line.ro ? line.ur : '';
     subtitleEl.classList.remove('hidden');
-    const ms = Math.max(3200, (line.ro || line.ur || '').length * 72 + 1600 + extra);
+    const len = (line.ro || line.ur || '').length;
+    const ms = Math.max(3800, len * 95 + 2100 + extra);
     subtitleTimer = ms;
   }
   npcs.onSpeak = (line, x, z, seed, voice) => {
-    showSubtitle(voice?.name || '', line);
-    if (dayNight.events.length) return;
-    audio.speakNpc(line, Math.hypot(x - state.pos.x, z - state.pos.z), seed, voice || {});
+    const dist = Math.hypot(x - state.pos.x, z - state.pos.z);
+    if (dist > VOICE_RANGE) return;
+    const spoke = dayNight.events.length ? false : audio.speakNpc(line, dist, seed, voice || {});
+    // The text always comes with the voice (or while muted).
+    if (spoke !== false || audio.muted) showSubtitle(voice?.name || '', line);
   };
 
   // Enterable home and Jamia Masjid prayer hall
@@ -685,10 +693,14 @@ async function init() {
 
     // ---- Driving: steer the car / rickshaw / bike and follow with the camera ----
     if (vehicles.driving) {
-      // keyboard + joystick + the on-screen GAS / BRAKE / LEFT / RIGHT buttons
-      const throttle = clamp(-iy + (input.gas ? 1 : 0), -1, 1);
+      // PUBG-style touch control: the left joystick steers and drives (push it
+      // up to go, pull it down to brake/reverse), the right side has GAS,
+      // BRAKE and HORN; keyboard WASD still works on desktop.
+      const joyThrottle = -iy > 0.12 ? -iy : 0;
+      const joyBrake = iy > 0.55 && !input.gas;
+      const throttle = clamp((input.gas ? 1 : 0) + joyThrottle, -1, 1);
       const steer = clamp(ix + (input.steerR ? 1 : 0) - (input.steerL ? 1 : 0), -1, 1);
-      const d2 = vehicles.drive(dt, { throttle, steer, brake: input.brake, boost: runHeld, px: state.pos.x, pz: state.pos.z });
+      const d2 = vehicles.drive(dt, { throttle, steer, brake: input.brake || joyBrake, boost: runHeld, px: state.pos.x, pz: state.pos.z });
       if ((jumpQueued || hornQueued) && audio) {
         audio.horn(d2.isBike ? 0.22 : 0.36);
       }
@@ -706,6 +718,8 @@ async function init() {
       player.root.visible = true;
       player.blob.visible = false;
       // In a car the driver sits on the right-hand seat (Pakistan right-hand drive).
+      // The seat height follows the car body so the driver's head sits in the
+      // window and is visible in tall pickups and SUVs too.
       let pvx = d2.x;
       let pvz = d2.z;
       if (!d2.isBike) {
@@ -713,9 +727,10 @@ async function init() {
         pvx -= Math.cos(d2.heading) * off;
         pvz += Math.sin(d2.heading) * off;
       }
+      const rideY = d2.isBike ? -0.17 : clamp((d2.parked?.height || 1.5) - 2.06, -0.5, 0.0);
       player.update(dt, {
         x: pvx, y: 0, z: pvz, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
-        ride: d2.isBike ? 'bike' : 'car', steer: d2.steer,
+        ride: d2.isBike ? 'bike' : 'car', steer: d2.steer, rideY,
       });
       // camera swings behind the vehicle
       const wantYaw = d2.heading + Math.PI;
@@ -958,7 +973,7 @@ async function init() {
       updateCamera(0, true);
       vehicles.setHeadlights(dayNight.nightF > 0.45);
       showToast(`Driving: ${act.parked.type}`, 1.8);
-      showSubtitle('', { ro: 'GAS to go, BRAKE to stop, LEFT / RIGHT to steer' }, 500);
+      showSubtitle('', { ro: 'Joystick: push up to go, left / right to steer. GAS and BRAKE on the right.' }, 800);
       return;
     }
     if (act.type === 'enter') {
@@ -1186,7 +1201,10 @@ async function init() {
       audio.azan(ev.prayer);
       const ur = { Fajr: 'الفجر', Zuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' }[ev.prayer] || '';
       showToast(`Azan-e-${ev.prayer} ${ur}`, 5);
-      showSubtitle(`Azan-e-${ev.prayer} ${ur}`, { ro: 'Allahu Akbar, Allahu Akbar — hayya alas-salah, hayya alal-falah' }, 3500);
+      showSubtitle(`Azan-e-${ev.prayer} ${ur}`, {
+        ro: 'Allahu Akbar, Allahu Akbar — hayya alas-salah, hayya alal-falah',
+        ur: 'اللہ اکبر، اللہ اکبر — حی علی الصلاۃ، حی علی الفلاح',
+      }, 9000);
     }
     dayNight.events.length = 0;
 
@@ -1345,6 +1363,8 @@ async function init() {
         trafficDrivers: vehicles.traffic.filter((c) => c.visible && c.driver).length,
         looks: looks.length,
         subtitle: subtitleEl && !subtitleEl.classList.contains('hidden') ? subtitleTextEl.textContent : null,
+        subtitleUrdu: subtitleUrduEl ? subtitleUrduEl.textContent : null,
+        voiceRange: VOICE_RANGE,
       };
     },
     teleport(x, z, yaw = state.yaw) {
@@ -1376,6 +1396,7 @@ async function init() {
         player.update(dt, {
           x: d2.x, y: 0, z: d2.z, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
           ride: d2.isBike ? 'bike' : 'car', steer: d2.steer,
+          rideY: d2.isBike ? -0.17 : clamp((d2.parked?.height || 1.5) - 2.06, -0.5, 0.0),
         });
         updateCamera(dt);
         left -= dt;

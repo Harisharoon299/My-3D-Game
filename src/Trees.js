@@ -18,7 +18,8 @@ function makeLeafTexture() {
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
   const rng = mulberry32(9917);
-  const palette = ['#233d18', '#2c4a1d', '#355723', '#3f6428', '#4a702d', '#577d33', '#648a3a', '#739840', '#86a54b'];
+  // Lush Karachi greens: deep shade leaves under bright sunlit ones.
+  const palette = ['#1e5a1a', '#267022', '#2f8428', '#3a9630', '#48a838', '#57b643', '#69c34e', '#7ccf58', '#93dc68'];
   const leaf = (x, y, len, wid, ang, color, alpha) => {
     ctx.save();
     ctx.translate(x, y);
@@ -31,7 +32,7 @@ function makeLeafTexture() {
     ctx.quadraticCurveTo(0, wid, -len * 0.5, 0);
     ctx.fill();
     ctx.globalAlpha = alpha * 0.45;
-    ctx.strokeStyle = '#b7cd7d';
+    ctx.strokeStyle = '#c9e88c';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(-len * 0.42, 0);
@@ -223,7 +224,7 @@ export function buildTrees(scene, trees, timeUniform, streamer) {
     }
     list.push(t);
   }
-  const leafPalette = [0xf3f6e4, 0xdde8cd, 0xece6cb, 0xd2e0c0, 0xe4ead2, 0xc9d8b9];
+  const leafPalette = [0xd8f5b8, 0xc4ee9e, 0xe2f7c2, 0xb6e890, 0xd0f2ac, 0xa8e284];
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
   let cardCount = 0;

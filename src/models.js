@@ -104,11 +104,11 @@ function finishMaterial(src, name, bodyOpts) {
   if (/glass|window/i.test(name)) {
     // Light, see-through glass so the driver / rider can be seen inside.
     m.transparent = true;
-    m.opacity = 0.24;
-    m.color.set(0x9fc2d4);
-    m.roughness = 0.06;
-    m.metalness = 0.25;
-    m.envMapIntensity = 0.9;
+    m.opacity = 0.14;
+    m.color.set(0xb4d8e8);
+    m.roughness = 0.04;
+    m.metalness = 0.1;
+    m.envMapIntensity = 0.45;
     m.depthWrite = false;
   } else if (/_body_pbr/i.test(name)) {
     return paintMaterial(src, bodyOpts);

@@ -412,8 +412,10 @@ export class GameAudio {
     if (now < this.azanUntil) return false;
     if (now < this.busyUntil) return false;
     if (now - this.lastSpeak < 1700) return false;
+    // Only people close to the player are heard.
+    if (dist > 17) return false;
     const text = line.ro || line.ur || '';
-    const vol = Math.max(0.35, Math.min(1, 1 - dist / 34));
+    const vol = Math.max(0.55, Math.min(1, 1 - dist / 22));
     let pitch = 0.86 + ((seed * 7) % 10) * 0.035;
     if (voice.kid) pitch = Math.min(1.6, pitch + 0.35);
     else if (voice.female) pitch = Math.min(1.45, pitch + 0.22);
@@ -438,24 +440,24 @@ export class GameAudio {
           })
           .catch((err) => {
             console.warn('[audio] voice clip failed, using speech engine', err);
-            if (token === this.voiceToken && !this.muted) this._speakFallback(text, pitch, vol, now, ms);
+            if (token === this.voiceToken && !this.muted) this._speakFallback(text, pitch, vol, now, ms, line);
           });
         return 'voice';
       }
     }
     this.voiceToken++;
-    return this._speakFallback(text, pitch, vol, now, ms);
+    return this._speakFallback(text, pitch, vol, now, ms, line);
   }
 
   /** Old path: native TTS, then browser speech, then the synthesised mumble. */
-  _speakFallback(text, pitch, vol, now, ms) {
+  _speakFallback(text, pitch, vol, now, ms, line = null) {
     this.lastSpeak = now;
 
     // 1. Android / iOS native speech engine
     if (this.nativeTTS && this.tts) {
       this.busyUntil = now + ms;
       try {
-        const useUrdu = this.nativeUrdu && line.ur;
+        const useUrdu = this.nativeUrdu && line?.ur;
         const said = useUrdu ? line.ur : text;
         const lang = useUrdu ? 'ur-PK' : this._npcLang();
         Promise.resolve(this.tts.speak({ text: said, lang, rate: 0.95, pitch, volume: vol, queueStrategy: 0 }))
@@ -474,7 +476,7 @@ export class GameAudio {
       try { synth = window.speechSynthesis; } catch { synth = null; }
       if (synth && !synth.speaking && !synth.pending) {
         let said, lang;
-        if (this.urduVoice && line.ur) {
+        if (this.urduVoice && line?.ur) {
           said = line.ur;
           lang = 'ur-PK';
         } else {

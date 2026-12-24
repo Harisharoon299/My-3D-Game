@@ -232,8 +232,9 @@ export class VehicleSystem {
     } else if (k.type === 'tuktuk') {
       mesh.position.set(0, Math.max(0.5, h * 0.34), d * 0.16);
     } else {
-      // right-hand drive (Pakistan): driver sits on the right side (-X when facing +Z)
-      mesh.position.set(-w * 0.2, Math.max(0.42, h * 0.34), -d * 0.03);
+      // right-hand drive (Pakistan): driver sits on the right side (-X when facing +Z).
+      // The head sits at the window band so the driver is seen in tall cars too.
+      mesh.position.set(-w * 0.2, Math.max(0.4, h - 1.02), -d * 0.03);
     }
     made.group.add(mesh);
     car.driver = mesh;
@@ -403,7 +404,7 @@ export class VehicleSystem {
     const d = this.driving;
     if (!d) return null;
     const spec = d.spec;
-    const th = clamp(throttle * (boost ? 1 : 1), -1, 1);
+    const th = clamp(throttle, -1, 1);
     const maxSpeed = spec.max * (boost ? 1.12 : 1);
     const braking = !!brake;
     if (braking) {
@@ -415,17 +416,21 @@ export class VehicleSystem {
       if (th > 0.02) d.speed += spec.accel * th * dt;
       else if (th < -0.02) d.speed += spec.accel * 0.75 * th * dt;
     }
-    if (!braking) d.speed -= d.speed * (0.5 + Math.abs(d.speed) * 0.018) * dt;
+    if (!braking) d.speed -= d.speed * (0.38 + Math.abs(d.speed) * 0.016) * dt;
     if (!braking && Math.abs(th) < 0.02 && Math.abs(d.speed) < 0.2) d.speed = 0;
     if (braking && Math.abs(d.speed) < 0.08) d.speed = 0;
     d.speed = clamp(d.speed, -spec.rev, maxSpeed);
 
     const sp = Math.abs(d.speed);
-    // Light, quick steering at low speed; calmer at high speed.
-    const steerGain = Math.min(1, 0.3 + sp / 2.2) * (1 - Math.min(0.45, sp / (spec.max * 2.6)));
-    d.steer = damp(d.steer, steer, 11, dt);
-    // steer +1 = right on screen (the camera sits behind the vehicle)
-    d.heading -= d.steer * spec.turn * steerGain * Math.sign(d.speed) * dt;
+    // Quick, forgiving steering at low speed (PUBG-style); calmer at high speed.
+    const steerGain = Math.min(1, 0.5 + sp / 1.6) * (1 - Math.min(0.42, sp / (spec.max * 2.6)));
+    d.steer = damp(d.steer, steer, 9, dt);
+    // steer +1 = right on screen (the camera sits behind the vehicle).
+    // Even when the car is stopped against a wall it can still turn its wheels
+    // while the driver holds the throttle, so it never gets stuck on the spot.
+    const driveDir = sp > 0.3 ? Math.sign(d.speed) : th > 0.02 ? 1 : th < -0.02 ? -1 : 0;
+    const turnFactor = sp > 0.3 ? 1 : 0.55;
+    if (driveDir) d.heading -= d.steer * spec.turn * steerGain * turnFactor * driveDir * dt;
 
     const fx = Math.sin(d.heading);
     const fz = Math.cos(d.heading);
@@ -434,48 +439,58 @@ export class VehicleSystem {
 
     // collide the vehicle body with buildings, walls and other parked vehicles
     const r = spec.radius;
-    let hit = false;
     // If the vehicle is parked touching another collider (two bikes side by
     // side, a car close to a wall...), ignore colliders it already overlaps so
     // it can always drive away instead of being stuck on the spot.
     const overlaps = (c, x, z) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ;
-    for (const c of this.colliders) {
-      if (c === d.collider || c.minX > 300) continue;
-      if (overlaps(c, d.x, d.z)) continue;
-      if (overlaps(c, nx, nz)) {
-        hit = true;
-        break;
+    const blocked = (x, z) => {
+      for (const c of this.colliders) {
+        if (c === d.collider || c.minX > 300) continue;
+        if (overlaps(c, d.x, d.z)) continue;
+        if (overlaps(c, x, z)) return true;
       }
-    }
-    // do not drive through moving traffic
-    if (!hit) {
+      // do not drive through moving traffic
       for (const car of this.traffic) {
-        if (!car.visible || !car.onRoad || car === d.trafficCar) continue;
-        const dx = car.x - nx;
-        const dz = car.z - nz;
-        const reach = r + (car.kind.bike ? 0.85 : 1.75);
-        if (dx * dx + dz * dz < reach * reach) {
-          hit = true;
-          break;
-        }
+        if (!car.visible || !car.onRoad) continue;
+        const dx = car.x - x;
+        const dz = car.z - z;
+        const reach = r + (car.kind.bike ? 0.7 : 1.5);
+        if (dx * dx + dz * dz < reach * reach) return true;
+      }
+      return false;
+    };
+    let hit = false;
+    if (blocked(nx, nz)) {
+      // Slide along the obstacle (glancing off a wall / kerb) instead of a
+      // dead stop. This keeps the car moving in narrow Karachi lanes.
+      const slideX = Math.abs(fx * d.speed) > 0.15 && !blocked(nx, d.z);
+      const slideZ = Math.abs(fz * d.speed) > 0.15 && !blocked(d.x, nz);
+      if (slideX) {
+        nz = d.z;
+        d.speed *= 0.95;
+      } else if (slideZ) {
+        nx = d.x;
+        d.speed *= 0.95;
+      } else {
+        hit = true;
       }
     }
     if (hit) {
-      d.speed = -d.speed * 0.2;
+      d.speed = -d.speed * 0.22;
       nx = d.x;
       nz = d.z;
       if (this.onEvent && sp > 5) this.onEvent('crash');
     } else {
-      // slow down for people standing or walking in front of the vehicle
+      // People on the road: ease off a little instead of stopping dead.
       const npc = this.npcPositions;
-      if (npc && npc.length && sp > 1) {
+      if (npc && npc.length && sp > 2) {
         for (let i = 0; i < npc.length; i += 2) {
           const qx = npc[i] - nx;
           const qz = npc[i + 1] - nz;
           const ahead = qx * fx + qz * fz;
           const side = Math.abs(qx * fz - qz * fx);
-          if (ahead > 0 && ahead < 2.6 + sp * 0.4 && side < 1.3) {
-            d.speed *= 0.8;
+          if (ahead > 0 && ahead < 1.8 + sp * 0.3 && side < 1.1) {
+            d.speed *= 0.94;
             break;
           }
         }

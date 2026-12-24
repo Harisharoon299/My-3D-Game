@@ -209,9 +209,19 @@ body,
   line-height: 1.32;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
+.subtitle-urdu {
+  flex: 1 0 100%;
+  direction: rtl;
+  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
+  font-size: 17px;
+  line-height: 2.05;
+  color: #ffe3a8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.subtitle-urdu:empty { display: none; }
 body.touch .subtitle { bottom: calc(178px + var(--safe-b)); padding: 11px 16px; }
 body.touch .subtitle-text { font-size: 16px; }
-body.touch.driving .subtitle { bottom: calc(124px + var(--safe-b)); }
+body.touch.driving .subtitle { bottom: calc(178px + var(--safe-b)); }
 
 /* ---------- Driving controls (touch): steer left/right + gas, brake, horn ---------- */
 .drive-pad { display: none; }
@@ -290,7 +300,10 @@ body.touch.driving .subtitle { bottom: calc(124px + var(--safe-b)); }
 }
 .horn-btn svg { width: 20px; height: 20px; }
 body.touch.driving .drive-pad { display: block; }
-body.touch.driving #joystick,
+/* PUBG-style: the left joystick steers and drives; GAS / BRAKE / HORN sit on
+   the right. The old LEFT / RIGHT buttons are hidden to keep the screen clean. */
+body.touch.driving .drive-steer { display: none; }
+body.touch.driving #joystick { display: block; }
 body.touch.driving .action-pad { display: none; }
 body.touch.driving .action-ctx {
   left: 50%;
@@ -711,9 +724,10 @@ body.touch .desktop-hint {
   .drive-steer { left: 14px; bottom: 14px; gap: 10px; }
   .drive-pedals { right: 14px; bottom: 14px; gap: 10px; }
   .pedal-col { gap: 8px; }
-  body.touch.driving .subtitle { bottom: calc(100px + var(--safe-b)); }
-  body.touch .subtitle { bottom: calc(138px + var(--safe-b)); }
+  body.touch.driving .subtitle { bottom: calc(132px + var(--safe-b)); }
+  body.touch .subtitle { bottom: calc(132px + var(--safe-b)); }
   body.touch .subtitle-text { font-size: 14px; }
+  .subtitle-urdu { font-size: 14px; line-height: 1.9; }
 }
 
 @media (max-width: 600px) {

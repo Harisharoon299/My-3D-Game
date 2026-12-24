@@ -922,7 +922,7 @@ export class KarachiNpcs {
       legL: bones.LeftUpLeg || null, legR: bones.RightUpLeg || null,
       prop: null, scale: sy, sx, character: true,
       headY: 1.70 * sy,
-      spriteScale: cfg.kid ? 1.85 : 2.5,
+      spriteScale: cfg.kid ? 1.1 : 1.45,
     };
   }
 
@@ -975,7 +975,7 @@ export class KarachiNpcs {
     return {
       group, hips, torso, armL, armR, legL, legR, prop, scale,
       headY: (HIP_Y + 0.9) * scale,
-      spriteScale: cfg.kid ? 1.85 : 2.5,
+      spriteScale: cfg.kid ? 1.1 : 1.45,
     };
   }
 
@@ -1129,6 +1129,13 @@ export class KarachiNpcs {
     for (const n of this.npcs) {
       if (n.active && n._d <= R + 4 && (chosen.size < this.maxActive + 2)) chosen.add(n);
     }
+    // keep talking pairs together: a chat partner stays on stage with their
+    // friend, otherwise the conversation (and its voice) never starts
+    for (const n of [...chosen]) {
+      if (n.role !== 'chat' || n.partner == null) continue;
+      const other = this.npcs.find((o) => o.index === n.partner);
+      if (other && other._d <= R + 8) chosen.add(other);
+    }
     for (const n of this.npcs) {
       const on = chosen.has(n);
       if (n.active !== on) {
@@ -1149,6 +1156,11 @@ export class KarachiNpcs {
   }
 
   _say(npc, line, duration) {
+    // People only talk (voice, bubble and subtitle) when the player is near.
+    // Far-away NPCs stay silent so their voices never come from across the map.
+    const px = this.px ?? npc.x;
+    const pz = this.pz ?? npc.z;
+    if (Math.hypot(npc.x - px, npc.z - pz) > 14) return false;
     const shown = this.bubbles.say(npc, line, duration);
     if (shown && this.onSpeak) {
       const female = npc.cfg?.outfit === 'feminine' || npc.cfg?.outfit === 'burqa';
@@ -1172,6 +1184,8 @@ export class KarachiNpcs {
     if (this._say(npc, line, dur)) {
       npc.gesture = 1.1;
       npc.sayCd = 7 + ((npc.seed * 7 + Math.floor(this.time)) % 9);
+    } else {
+      npc.sayCd = 0.7;
     }
   }
 
@@ -1184,7 +1198,7 @@ export class KarachiNpcs {
       if (!a.active || !b.active || !a.script) continue;
       const midX = (a.x + b.x) / 2;
       const midZ = (a.z + b.z) / 2;
-      if (Math.hypot(midX - px, midZ - pz) > 46) continue;
+      if (Math.hypot(midX - px, midZ - pz) > 15) continue;
       t.timer -= dt;
       if (t.timer > 0) continue;
       const script = TALKS[a.script];
@@ -1687,6 +1701,8 @@ export class KarachiNpcs {
 
   update(dt, time, px, pz) {
     this.time = time;
+    this.px = px;
+    this.pz = pz;
     // release stale bubbles when the player runs away from them
     this.bubbles.update(dt);
 
@@ -1741,6 +1757,10 @@ export class KarachiNpcs {
       if (npc.script) {
         // chat pairs speak through their conversation script, not solo lines
         npc.sayCd = 5 + (npc.seed % 6);
+        continue;
+      }
+      if (Math.hypot(npc.x - px, npc.z - pz) > 13) {
+        npc.sayCd = 0.8;
         continue;
       }
       this._soloLine(npc, key);
