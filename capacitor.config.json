@@ -1,8 +1,0 @@
-{
-  "appId": "com.hubdam.colony",
-  "appName": "Anda Burger Shop",
-  "webDir": "dist",
-  "android": {
-    "backgroundColor": "#120d0b"
-  }
-}
