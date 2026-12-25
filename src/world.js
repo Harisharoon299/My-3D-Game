@@ -1,5 +1,6 @@
 // Karachi roadside Anda Burger shop: procedural Three.js world, no external models or textures.
 import * as THREE from 'three';
+import { createFpArm } from './Characters.js';
 
 const PI = Math.PI;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -1006,17 +1007,12 @@ export function createWorld(scene) {
   const held = (() => {
     const group = new THREE.Group();
     const state = { name: null, hold: 0 };
-    const sleeveMat = std(0xeee3cf, { roughness: 0.9 });
-    const skinMat = std(0xa96f48, { roughness: 0.8 });
     function arm(side) {
-      const g = new THREE.Group();
-      g.position.set(side * 0.37, -0.365, -0.49);
-      g.rotation.set(-0.25, 0, side * 0.86);
-      addCyl(g, 0.045, 0.04, 0.07, sleeveMat, 0, 0.12, 0, { seg: 10, receive: false });
-      addCyl(g, 0.038, 0.042, 0.26, sleeveMat, 0, 0.0, 0, { seg: 10, receive: false });
-      const hand = addSphere(g, 0.05, skinMat, 0, 0.19, 0, { seg: 12, rings: 9, receive: false });
-      hand.scale.set(0.9, 1.05, 0.85);
-      return { g, hand };
+      // Detailed bare forearm, palm, four fingers and thumb, tilted in from below the camera.
+      const g = createFpArm(side, { sleeve: 0xe9dfcc, skin: 0xa96f48 });
+      g.position.set(side * 0.355, -0.47, -0.15);
+      g.rotation.set(-1.02, 0, side * 0.22);
+      return { g, hand: g };
     }
     const aL = arm(-1), aR = arm(1);
     group.add(aL.g, aR.g);
@@ -1024,19 +1020,19 @@ export function createWorld(scene) {
     const parcelG = new THREE.Group();
     const par = new THREE.Mesh(parcelGeo, matPaper); par.position.y = 0; par.castShadow = false; par.rotation.z = -0.15; parcelG.add(par);
     const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.055, 12), matPaper); tw.position.set(0.016, 0.135, 0); tw.rotation.z = -0.15; parcelG.add(tw);
-    parcelG.scale.setScalar(0.62); parcelG.position.set(0.305, -0.265, -0.585); parcelG.visible = false; group.add(parcelG);
+    parcelG.scale.setScalar(0.62); parcelG.position.set(0.252, -0.238, -0.548); parcelG.visible = false; group.add(parcelG);
     // held eggs
     const eggsG = new THREE.Group();
     for (const [dx, dy] of [[-0.045, 0.0], [0.04, 0.03]]) {
       const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 9), eggDecoMat); e.scale.set(1, 1.28, 1); e.position.set(dx, dy, 0); eggsG.add(e);
     }
-    eggsG.scale.setScalar(0.8); eggsG.position.set(0.28, -0.24, -0.55); eggsG.visible = false; group.add(eggsG);
+    eggsG.scale.setScalar(0.8); eggsG.position.set(0.245, -0.226, -0.532); eggsG.visible = false; group.add(eggsG);
     // held bun
     const bunsG = new THREE.Group();
     for (const dx of [-0.055, 0.055]) {
       const b = new THREE.Mesh(bunGeo, std(0xe2a858, { roughness: 0.8 })); b.scale.setScalar(0.78); b.position.set(dx, 0, 0); b.rotation.z = dx > 0 ? 0.4 : -0.4; bunsG.add(b);
     }
-    bunsG.scale.setScalar(0.8); bunsG.position.set(0.28, -0.24, -0.55); bunsG.visible = false; group.add(bunsG);
+    bunsG.scale.setScalar(0.8); bunsG.position.set(0.245, -0.226, -0.532); bunsG.visible = false; group.add(bunsG);
     const items = { parcel: parcelG, eggs: eggsG, bun: bunsG };
     const bases = { parcel: parcelG.position.clone(), eggs: eggsG.position.clone(), bun: bunsG.position.clone() };
     const baseArm = { l: aL.g.position.clone(), r: aR.g.position.clone() };

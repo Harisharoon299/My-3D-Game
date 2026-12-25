@@ -305,6 +305,7 @@ function serveCustomer(c) {
   world.resetAll(); audio.sizzle(false);
   c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.9; c.cheer = 1;
   c.bubbleTimer = 2.1; c.talkT = 0;
+  c.ch.setParcel(true);
   setBubble(c, 'happy', 'Shukriya bhai! Zabardast burger!', 'بہت مزیدار!');
   queue.shift();
   assignSlots();
@@ -329,6 +330,7 @@ function expireOrder(c) {
   state.streak = 0;
   addRating(1);
   c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.85; c.bubbleTimer = 2.2; c.talkT = 0;
+  c.ch.setParcel(false);
   setBubble(c, 'angry', 'Bohat der kar di! Main ja raha hoon.', 'بہت دیر کر دی!');
   queue.shift();
   assignSlots();

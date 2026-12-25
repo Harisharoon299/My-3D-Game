@@ -17,8 +17,10 @@ Built with **Three.js**, bundled with **Vite**, and wrapped for Android with **C
   - Outside: striped red-and-cream awning, bright signboard (**ANDA BURGER POINT / انڈا برگر پوائنٹ**), A-frame menu board, string lights, parked delivery motorcycle, plastic crates, traffic cone, street lamp, utility poles with tangled wires, palm trees, a neighbouring **Karachi Chai House** with a chai wala and customer, a closed **Saddar Cloth House**, seven buildings across the road with lit windows and shop signs, stars, moon and an evening sky.
   - Moving traffic on the road loop: an auto-rickshaw and a white hatchback, plus a parked rickshaw.
   - Mouse/keyboard first-person controls on computer, joystick + look-drag + USE button on touch screens.
-- **Customers and orders**
-  - 14 customer looks (kurta, shirt, shalwar kameez, dupatta, elder with cap and beard, kids) with simple walk, talk, cheer and angry animations. Each one walks in from the street, joins the line, comes to the counter and orders in a speech bubble (Roman Urdu + Urdu script).
+- **Customers with human bodies and hands**
+  - 14 customer looks (kurta, shirt, shalwar kameez, dupatta, elder with cap and beard, kids), each built as a full human figure: shaped torso and kameez hem, shoulders, upper arms, elbows, tapered forearms, wrists, palms, four fingers and a thumb with fingernails, thighs, knees, shins, feet and shoes (or chappal for the elder). Faces have a skull and jaw, ears, nose bridge and wings, eyelids, white eyes with brown iris, pupil and a small highlight, eyebrows, lips, moustache or beard, hair and a prayer cap or a dupatta with a face-framing border and shoulder drape. Kurtas and shirts get a collar, placket and buttons; sleeves are long or short per look.
+  - Customers walk in with swinging arms and bending knees, shift weight and breathe while waiting, raise the right hand in front of the chest to place the order, open and close the mouth while talking, take the wrapped burger parcel in the right hand after being served, raise both arms (parcel in hand) when happy, and shake a raised hand when angry.
+  - Each one walks in from the street, joins the line, comes to the counter and orders in a speech bubble (Roman Urdu + Urdu script).
   - One active order at a time; up to two more customers wait in line. When one leaves, the line moves forward and the next customer orders.
   - A patience bar runs for the active order. If it runs out, the customer leaves angry, the streak resets and the rating drops. A replacement customer comes so the day can still be finished.
   - All customers face the shop while ordering (including kids, who are shorter and need a lower aim).
@@ -45,7 +47,9 @@ Built with **Three.js**, bundled with **Vite**, and wrapped for Android with **C
     - **High:** 2048 px shadows (every frame), 1.5 phone / 2.0 desktop cap, 64 m fog, extra chai stall and counter lights, full stars and props.
   - `?quality=low|medium|high` forces a tier for one run and locks it; picking a tier by hand saves it on the device. `?auto=0` disables automatic quality changes.
   - In automatic mode, if the measured frame rate stays under 23 fps the game drops one tier (High → Medium → Low) and then lowers render resolution in steps to 65 %; above 50 fps it raises resolution again. A short toast explains the change.
-  - Scene budget: about **268–435 draw calls** and **16k–30k triangles**, 21 textures, one shadow-casting directional light, no post-processing, no external 3D models, and very few transparent objects. All textures are small procedural canvases.
+  - Scene budget with the detailed customers: in the software renderer a Medium frame on the touch layout with 3 customers used **340 draw calls and about 80k triangles**; High on desktop used **460–640 draw calls and about 67k–160k triangles** with 3–4 customers. 21 textures, one shadow-casting directional light, no post-processing, no external 3D models, and very few transparent objects. Every character is merged by material inside each rigid body part (torso, head, each arm segment, each leg segment) so the extra detail adds little draw-call cost. All textures are small procedural canvases.
+- **First-person player hands**
+  - Visible while playing: rolled cream sleeves, bare tapered forearms, palms, four fingers with knuckles and fingernails, and thumbs. They bob gently, dip while holding on the tawa, and carry the parcel, eggs and bun. They are hidden on the intro screen.
   - Sound is synthesised with WebAudio (street hum, sizzle while holding on the tawa, bell, chop, squeeze, paper, cash, happy/fail jingles, burn hiss, footsteps). `M` or the speaker button mutes everything.
 - **Controls**
   - **Computer:** click the view to lock the mouse (or drag), `W A S D` / arrow keys to move behind the counter, mouse to look, `E` or left click to work, hold `E` / click to cook, `M` mutes. `Esc` releases the mouse.
@@ -87,7 +91,7 @@ cd android
 
 The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. A local copy is saved at [`artifacts/hub-dam-colony-debug.apk`](artifacts/hub-dam-colony-debug.apk). The file name is kept from the previous version so the existing release download link keeps working; the installed app is now called **Anda Burger Shop**.
 
-The Android package id stays `com.hubdam.colony` on purpose, so the new APK installs over the old Karachi City test build on the same phone. Version code is `2`, version name `2.0`.
+The Android package id stays `com.hubdam.colony` on purpose, so the new APK installs over the old Karachi City test build on the same phone. Version code is `3`, version name `2.1`. Debug APKs from different machines can have different debug signatures; if an update is refused, uninstall the earlier test build and install this APK fresh.
 
 ### GitHub Actions and direct download
 
@@ -101,7 +105,7 @@ On a phone, download `hub-dam-colony-debug.apk` from the [Releases page](https:/
 index.html               Start screen, HUD (stats, order ticket, prompt + meter, step guide), touch controls, day summary
 src/main.js              Game loop, orders, customers, line, patience, day flow, cooking logic, input, camera, quality + auto drop, debug API
 src/world.js             Procedural shop, Karachi street, signs, textures, lights, tawa/bun/egg/prep visuals, traffic, first-person hands
-src/Characters.js        Low-poly customers (14 looks), faces, dupatta/cap/beard, animations
+src/Characters.js        Human customers (14 looks): merged geometry body, head and face, detailed hands with fingers, dupatta/cap/beard, animations, and the first-person arms
 src/Audio.js             WebAudio synthesiser (ambience, sizzle, UI sounds, cash)
 src/style.css            HUD, intro, touch controls, customer bubbles, responsive layouts
 public/fonts/            Noto Nastaliq Urdu Regular (OFL) for Urdu signs, menu, ticket and speech bubbles
@@ -117,9 +121,9 @@ All shop geometry, props, street scene, characters, textures (terrazzo floor, pa
 
 **Build and Android (this round)**
 
-- `npm run build` passes with Vite 8.4.5: `dist/assets/index-CpWdpeov.js` **647.55 kB** (168.12 kB gzip) and `dist/assets/index-pjRNhnRo.css` **23.85 kB** (6.25 kB gzip); the Urdu font is copied to `dist/fonts`.
-- `npx cap sync android` completes; Gradle `assembleDebug --no-daemon` passes (**BUILD SUCCESSFUL**, 90 tasks).
-- `apksigner verify --print-certs` reports a valid Android Debug signature. `aapt dump badging` shows `package: com.hubdam.colony`, `versionCode='2'`, `versionName='2.0'`, `application-label:'Anda Burger Shop'`. APK size **5,205,035 bytes**. The APK zip lists `assets/public/index.html`, `assets/public/assets/index-CpWdpeov.js`, `assets/public/assets/index-pjRNhnRo.css` and `assets/public/fonts/NotoNastaliqUrdu-Regular.woff2`; none of the old city models, textures or audio files remain.
+- `npm run build` passes with Vite 8.4.5: `dist/assets/index-8AVpmJqs.js` **678.24 kB** (177.31 kB gzip) and `dist/assets/index-pjRNhnRo.css` **23.85 kB** (6.25 kB gzip); the Urdu font is copied to `dist/fonts`.
+- `npx cap sync android` completes; Gradle `assembleDebug --no-daemon` passes (**BUILD SUCCESSFUL**).
+- `apksigner verify --print-certs` reports a valid Android Debug signature. `aapt dump badging` shows `package: com.hubdam.colony`, `versionCode='3'`, `versionName='2.1'`, `application-label:'Anda Burger Shop'`. APK size **5,215,563 bytes**. The APK zip lists `assets/public/index.html`, `assets/public/assets/index-8AVpmJqs.js`, `assets/public/assets/index-pjRNhnRo.css` and `assets/public/fonts/NotoNastaliqUrdu-Regular.woff2`; none of the old city models, textures or audio files remain.
 
 **Gameplay (cloud Chromium, desktop 1280×720 and touch layout 880×400, driven through `window.__game` with fixed-step simulation)**
 
@@ -130,16 +134,24 @@ All shop geometry, props, street scene, characters, textures (terrazzo floor, pa
 - **Patience expiry:** setting the active order to 0.3 s made the customer leave angry (“Bohat der kar di!”), reset the streak to 0, lowered the rating, and did not increase served count. A new customer arrived as replacement.
 - **Bug found and fixed during checks:** serving a short kid customer (Babu, 0.7× height) failed because the crosshair ray to the chest passed through an oversized tawa hitbox. Station hitboxes were fitted to the real equipment heights; the kid Double Anda order then served correctly (+Rs 241) and the regression was re-tested.
 - **Real input events:** the **Shift Shuru Karo** button starts the shift and initialises audio (AudioContext state `running`). Real keyboard `W` moved the player forward (z 1.455 → 1.08 in simulation). On the 880×400 touch layout, dragging the on-screen joystick moved the player, a mouse tap on the **USE** button advanced Bun, and press-hold-release on **HOLD** completed the toast as perfect (87 %). The UI switches the button label between USE and HOLD.
-- **Quality tiers via `setQuality`:** Low → pixel ratio 0.85 (desktop DPR 1), shadows off, fog far 36 m; Medium → 1.0, shadows on, fog far 48 m; High → shadows on (2048 px map), fog far 64 m, extra lights on. A frame during the run reported 268–435 draw calls and 16k–30k triangles in the software renderer.
+- **Quality tiers via `setQuality`:** Low → pixel ratio 0.85 (desktop DPR 1), shadows off, fog far 36 m; Medium → 1.0, shadows on, fog far 48 m; High → shadows on (2048 px map), fog far 64 m, extra lights on. Draw-call and triangle counts for the current detailed characters are listed in the human-bodies section below.
 - **Console:** no page errors or console errors in the final test runs. The only earlier 404 was the missing favicon, fixed with an inline icon.
 - **Screenshots checked by eye:** `intro.png`, `order.png`, `cooking.png`, `prep.png`, `serving.png` (desktop) and `mobile-intro.png`, `mobile-order.png`, `mobile-cooking.png` (touch layout 880×400). The intro shows the complete shop front; customer faces face the shop; toast and ticket HUD are readable; the wrapped parcel is held at bottom right without covering the prompt; the step guide fits between joystick and USE on the phone layout.
+
+**Human bodies and hands (latest round, cloud Chromium at 1280×720 High and 880×400 Medium touch layout)**
+
+- Three customers (Aslam Bhai in kurta, Sana in dupatta, Chacha Rafiq with cap and beard) walked in, queued and showed the new bodies, faces, dupatta border, cap, beard, hands and shoes. Draw calls and triangles stayed in the range above; no console errors.
+- Chacha Rafiq was seen ordering with his right hand raised in front of his chest. Sana was served through the debug API (+Rs 156 and +Rs 164 in two runs); after serving, her parcel prop was visible (`propVis: true`) and she left holding it in the right hand with both arms lifting during the cheer.
+- A short kid (Babu) and all three adult looks were rendered together; the kid keeps the larger head and shorter proportions, and the serve raycast still hit the customer correctly (served count went to 1/5 and later 2/5).
+- First-person arms were checked in the cooking and prep screenshots: both forearms enter from the bottom corners with sleeves, palms, four fingers and thumbs clearly visible, and the held egg/bun and parcel align with the right hand. The intro screen still hides the arms.
+- New screenshots from this round: `intro.png`, `order.png`, `cooking.png`, `prep.png`, `serving.png`, `mobile-intro.png`, `mobile-order.png`, `mobile-cooking.png`. They were checked by eye.
 
 **Clean-up:** the old Karachi City/GTA prototype was deleted: its 13 JavaScript modules, `public/models`, `public/textures`, `public/audio` (voice clips and Azan), `scripts/`, old screenshots and the old APK. The new game uses 4 JavaScript modules and one font file.
 
 ## Not verified here
 
 - **The APK was not installed or run on a phone or Android emulator.** No device or emulator is attached to this workspace. Install, real touch feel, WebView quirks and real frame rate still need a phone test.
-- **Real FPS on a phone is unknown, so “lag free” is not claimed.** The cloud browser uses software WebGL and runs at about 2–4 fps, which says nothing about a phone GPU. The new game is much lighter than the old one (5.2 MB APK instead of about 20 MB, about 16k–30k triangles instead of a full city, no external models or audio files), but Low/Medium/High on a real device still need to be checked. If a phone struggles, pick **Low** in the gear menu.
+- **Real FPS on a phone is unknown, so “lag free” is not claimed.** The cloud browser uses software WebGL and runs at about 2–4 fps, which says nothing about a phone GPU. The new game is still much lighter than the old one in download size (5.2 MB APK instead of about 20 MB, no external models or audio files) and much smaller than a full city, but it now draws detailed human characters (about 80k–160k triangles with 3–4 customers) and Low/Medium/High on a real device still need to be checked. If a phone struggles, pick **Low** in the gear menu.
 - **Automatic quality drop was not observed in the cloud browser.** The auto-tier and resolution-scaling code is in `src/main.js`; the browser runs used `?quality=…&auto=0` to keep tiers fixed for measurement.
 - **Nobody listened to the sounds here.** Audio was checked only as engine state and code paths; the synthesised sizzle, jingles and ambience volume on a phone speaker were not judged by ear.
 - **Mouse look with real pointer lock was not exercised.** Keyboard movement, touch-layout USE/HOLD and joystick drag were tested; desktop pointer-lock capture and sensitivity on a real mouse still need a quick manual check.
