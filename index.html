@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#120d0b" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Anda Burger Point — Karachi</title>
+    <title>Karachi Anda Wala Burger — 3D Shop Game</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23e2a12d'/%3E%3Ctext x='32' y='42' font-size='28' font-family='Arial' font-weight='900' text-anchor='middle' fill='%236e1b12'%3EAB%3C/text%3E%3C/svg%3E" />
     <style>
       @font-face {
@@ -18,12 +18,12 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="game" aria-label="Anda Burger Point 3D game"></canvas>
+      <canvas id="game" aria-label="Karachi Anda Wala Burger 3D game"></canvas>
 
       <div id="loading">
         <div class="loading-card">
           <div class="brand-mark"><span>AB</span></div>
-          <h1>ANDA BURGER POINT</h1>
+          <h1>KARACHI ANDA WALA BURGER</h1>
           <p id="loadingText">Shop garam ki ja rahi hai...</p>
           <div class="loader"><span></span></div>
         </div>
@@ -33,19 +33,19 @@
         <div class="intro-panel">
           <div class="intro-badge"><i></i> KARACHI STREET FOOD &middot; 3D FIRST PERSON</div>
           <h1 class="intro-title">
-            <span class="intro-en">ANDA BURGER</span>
-            <span class="intro-urdu">انڈا برگر پوائنٹ</span>
+            <span class="intro-en">ANDA WALA BURGER</span>
+            <span class="intro-urdu">کراچی انڈا والا برگر</span>
           </h1>
-          <p class="intro-tag">Choti si tapri, bare sapne. Customer ka order lo, tawa garam karo aur Karachi ka sab se lajawab Anda Burger step-by-step banao.</p>
+          <p class="intro-tag">Karachi ki asli anda wala burger shop. Customer counter par order deta hai, phir steel table par baith kar intezaar karta hai. Tawa garam karo, burger banao, table tak serve karo aur cash kamao.</p>
           <div class="intro-points">
             <span>Customer aaye aur order de</span>
+            <span>Steel table par baith kar khaye</span>
             <span>Bun, anda, tawa, toppings</span>
-            <span>Apne haathon se burger jodo</span>
-            <span>Serve karo, cash kamao</span>
+            <span>Table tak serve karo, cash kamao</span>
           </div>
           <div class="intro-controls">
-            <div class="only-desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Chalna <i></i> <b>Mouse</b> Look <i></i> <kbd>E</kbd> / Click Kaam <i></i> <b>Hold</b> Pakao</div>
-            <div class="only-touch"><b>Joystick</b> Chalna <i></i> <b>Drag</b> Look <i></i> <b>USE</b> Kaam <i></i> <b>Hold USE</b> Pakao</div>
+            <div class="only-desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Chalna <i></i> <kbd>Shift</kbd> Bhagao <i></i> <b>Mouse</b> Look <i></i> <kbd>E</kbd> Kaam <i></i> <b>Hold</b> Pakao</div>
+            <div class="only-touch"><b>Joystick</b> Chalna <i></i> <b>Full push</b> Bhagao <i></i> <b>Drag</b> Look <i></i> <b>USE / HOLD</b> Kaam</div>
           </div>
           <button id="startBtn" class="btn-primary" type="button"><span id="startBtnText">Shift Shuru Karo</span><em>&#9654;</em></button>
           <div class="intro-foot">
@@ -63,7 +63,7 @@
           <div class="stats-card">
             <div class="brand-row">
               <span class="brand-dot"></span>
-              <span class="brand-name">ANDA BURGER POINT</span>
+              <span class="brand-name">KARACHI ANDA WALA BURGER</span>
               <span id="dayChip" class="chip">Day 1</span>
             </div>
             <div class="stat-row">
@@ -143,6 +143,7 @@
 
         <div id="desktopHint" class="desktop-hint">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Chalna
+          <span></span><kbd>Shift</kbd> Bhagao
           <span></span><b>Mouse</b> Look
           <span></span><kbd>E</kbd> / Click Kaam
           <span></span><b>Hold</b> Pakao

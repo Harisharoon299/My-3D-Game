@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { createWorld, STATIONS } from './world.js';
-import { createCustomer, LOOK_PRESETS } from './Characters.js';
+import { createCustomer, LOOK_PRESETS, WORKER_LOOKS } from './Characters.js';
 import { AudioFx } from './Audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +36,9 @@ const HINTS = {
 };
 const TOPPING_LABELS = ['Pyaz dalo', 'Ketchup lagao', 'Chatni lagao', 'Masala chhidko', 'Cheese slice rakho'];
 const NEED = { bun: 'bun', toast: 'tawa', eggs: 'egg', fry: 'tawa', toppings: 'prep', assemble: 'prep', pickup: 'prep', serve: 'customer' };
-const SLOTS = [new THREE.Vector3(0, 0, -1.34), new THREE.Vector3(-0.95, 0, -2.1), new THREE.Vector3(0.95, 0, -2.2)];
+const SLOTS = [new THREE.Vector3(-0.9, 0, -1.42), new THREE.Vector3(-2.05, 0, -2.12), new THREE.Vector3(0.25, 0, -2.18)];
+const DOOR_X = 3.075;
+const EAT_TIME = 9.5;
 const TIERS = {
   low: { label: 'Low', dprPhone: 0.7, dprDesktop: 0.85, shadow: 0, shadowEvery: 1, fogFar: 36, stars: 0.35, extraLights: false, detail: false, note: 'Sab se tez: koi shadow nahi, halki lighting.' },
   medium: { label: 'Medium', dprPhone: 1.0, dprDesktop: 1.25, shadow: 1024, shadowEvery: 2, fogFar: 48, stars: 0.7, extraLights: false, detail: true, note: 'Santulit: 1024 shadow, aas-paas ki saari cheezen.' },
@@ -129,7 +131,7 @@ const _v = new THREE.Vector3();
 const tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
 const tmpQ = new THREE.Quaternion();
 const introStart = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-const player = { x: 0, z: 1.6, vx: 0, vz: 0, bob: 0 };
+const player = { x: -0.55, z: 1.72, vx: 0, vz: 0, bob: 0, running: false };
 const keys = Object.create(null);
 const joy = { x: 0, y: 0, active: false, id: null };
 let dragLook = { id: null, x: 0, y: 0, moved: 0, mouse: false };
@@ -146,7 +148,9 @@ const startBtnText = $('startBtnText'), resetBtn = $('resetBtn'), bestCashEl = $
 // ------------------------------------------------------------------ customers + static people
 const customers = [];
 const queue = [];
+let seats = [];
 let chaiWala = null, chaiCustomer = null;
+const workers = [];
 
 function lerpAngle(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -181,7 +185,8 @@ function spawnCustomer(forceItem = null, forcePreset = null, ignoreDayOneRule = 
   const preset = forcePreset || pickPreset();
   const ch = createCustomer(preset);
   const side = Math.random() < 0.5 ? -1 : 1;
-  ch.group.position.set(side * 5.8, 0, -3.85);
+  // Customers come in from the sidewalk and walk up to the counter first.
+  ch.group.position.set(side * 9.2, 0, -3.9);
   scene.add(ch.group);
   const el = document.createElement('div');
   el.className = 'cust-bubble'; el.style.display = 'none';
@@ -189,8 +194,9 @@ function spawnCustomer(forceItem = null, forcePreset = null, ignoreDayOneRule = 
   ch.parts.hit.userData.customerHit = true;
   const c = {
     id: ++state.customerSerial, preset, name: preset.name, ch, group: ch.group, hit: ch.parts.hit, bubbleEl: el,
-    state: 'toQueue', slot: -1, target: SLOTS[0].clone(), speed: 2.05 + Math.random() * 0.22,
+    state: 'toQueue', slot: -1, target: SLOTS[0].clone(), speed: 2.2 + Math.random() * 0.22,
     itemChoice: null, bubbleMode: 'none', bubbleTimer: 0, talkT: 0, cheer: 0, moving: false, bubbleHidden: false,
+    seat: null, path: null, pathI: 0, eatT: 0,
   };
   c.itemChoice = (!ignoreDayOneRule && state.firstOrderOfDay) ? ITEMS.anda : pickItem(forceItem);
   if (!ignoreDayOneRule && state.firstOrderOfDay) state.firstOrderOfDay = false;
@@ -207,8 +213,9 @@ function assignSlots() {
   queue.forEach((c, i) => {
     c.slot = i;
     c.target.copy(SLOTS[Math.min(i, 2)]);
-    if (c.state === 'leaving' || c.state === 'ordering') return;
+    if (c.state === 'leaving' || c.state === 'ordering' || c.state === 'toSeat' || c.state === 'seated' || c.state === 'eating') return;
     c.state = 'toQueue';
+    c.path = null;
     if (i === 0) setBubble(c, 'queue', 'Mera number?');
     else if (i === 1) setBubble(c, 'queue', 'Line me hoon...');
     else setBubble(c, 'none');
@@ -217,14 +224,83 @@ function assignSlots() {
 
 function exitFor(c) {
   const side = c.group.position.x < 0 ? -1 : 1;
-  return new THREE.Vector3(side * 7.4, 0, -3.75);
+  return new THREE.Vector3(side * 8.4, 0, -3.95);
+}
+
+// Free steel-table seat nearest to the back first, so the hall fills like the reference.
+function claimSeat(c) {
+  if (!seats.length) return null;
+  let best = null, score = -1;
+  for (const s of seats) {
+    if (s.occupied) continue;
+    const sc = s.z + Math.random() * 0.4;
+    if (sc > score) { score = sc; best = s; }
+  }
+  if (!best) best = seats.find((s) => !s.occupied) || null;
+  if (best) { best.occupied = true; c.seat = best; }
+  return best;
+}
+
+function releaseSeat(c, clearFood = true) {
+  if (!c.seat) return null;
+  const s = c.seat;
+  if (clearFood) world.setTableFood(s.index, false);
+  s.occupied = false;
+  c.seat = null;
+  return s;
+}
+
+function seatPreZ(seat) { return Math.min(seat.z + 0.55, 8.45); }
+
+function seatPath(seat) {
+  const pz = seatPreZ(seat);
+  return [
+    new THREE.Vector3(DOOR_X, -0.9, 0), new THREE.Vector3(DOOR_X, 0.45, 0),
+    new THREE.Vector3(DOOR_X, pz, 0), new THREE.Vector3(seat.x, pz, 0), new THREE.Vector3(seat.x, seat.z, 0),
+  ].map((v) => new THREE.Vector3(v.x, 0, v.y));
+}
+
+function exitPathFromSeat(seat) {
+  const pz = seatPreZ(seat);
+  const side = DOOR_X + 1.1;
+  return [
+    new THREE.Vector3(seat.x, pz), new THREE.Vector3(DOOR_X, pz), new THREE.Vector3(DOOR_X, 0.45),
+    new THREE.Vector3(DOOR_X, -0.9), new THREE.Vector3(side, -2.4), new THREE.Vector3(side + 3.6, -4.1),
+  ];
+}
+
+function stepPath(c, dt) {
+  while (c.path && c.pathI < c.path.length) {
+    const t = c.path[c.pathI];
+    const dx = t.x - c.group.position.x, dz = t.z - c.group.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.07) { c.pathI++; continue; }
+    const step = Math.min(d, c.speed * dt);
+    c.group.position.x += (dx / d) * step;
+    c.group.position.z += (dz / d) * step;
+    c.group.rotation.y = lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+    c.moving = true;
+    return false;
+  }
+  c.moving = false;
+  c.path = null;
+  return true;
 }
 
 function removeCustomer(index) {
   const c = customers[index];
+  if (c.seat) releaseSeat(c, true);
   scene.remove(c.group);
   if (c.bubbleEl) c.bubbleEl.remove();
   customers.splice(index, 1);
+}
+
+// Remove diners from the previous day when a new day starts.
+function clearDiners() {
+  for (let i = customers.length - 1; i >= 0; i--) {
+    const c = customers[i];
+    if (c.state === 'eating' || c.state === 'leaving') { releaseSeat(c, true); removeCustomer(i); }
+  }
 }
 
 function resetCookState(item) {
@@ -251,7 +327,8 @@ function startOrder(c) {
   world.resetAll();
   world.held.show(null);
   audio.sizzle(false);
-  c.state = 'ordering'; c.talkT = 1.7; c.bubbleHidden = false;
+  claimSeat(c);
+  c.state = 'ordering'; c.talkT = 2.0; c.bubbleHidden = false; c.cheer = 0;
   setBubble(c, 'order', `${c.name}: Ek ${item.name} bana do!`, item.urdu);
   audio.orderBell();
   ticket.classList.remove('idle', 'hurry');
@@ -297,15 +374,16 @@ function serveCustomer(c) {
   state.servedToday++; state.servedTotal++; state.perfectTotal += perfects;
   state.bestCash = Math.max(state.bestCash, state.cash);
   addRating(rating);
-  const ref = _v.copy(c.group.position).add(new THREE.Vector3(0, 2.05 * c.preset.height, 0));
+  const ref = _v.copy(c.group.position).add(new THREE.Vector3(0, (c.group.position.y + 1.95 * c.preset.height + 0.25), 0));
 
   world.setParcelOnBoard(false);
   world.held.show(null);
   state.order = null; state.step = 0; state.holding = false; state.cook = resetCookState(null);
   world.resetAll(); audio.sizzle(false);
-  c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.9; c.cheer = 1;
-  c.bubbleTimer = 2.1; c.talkT = 0;
-  c.ch.setParcel(true);
+  // The diner stays at the table and eats the burger, then gets up and leaves.
+  c.state = 'eating'; c.eatT = EAT_TIME; c.cheer = 1; c.bubbleTimer = 2.9; c.talkT = 0; c.speed = 2.05; c.moving = false;
+  c.ch.setParcel(false); c.ch.setEating(true);
+  if (c.seat) world.setTableFood(c.seat.index, true);
   setBubble(c, 'happy', 'Shukriya bhai! Zabardast burger!', 'بہت مزیدار!');
   queue.shift();
   assignSlots();
@@ -329,8 +407,11 @@ function expireOrder(c) {
   world.resetAll(); world.held.show(null); audio.sizzle(false);
   state.streak = 0;
   addRating(1);
-  c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.85; c.bubbleTimer = 2.2; c.talkT = 0;
-  c.ch.setParcel(false);
+  const seat = releaseSeat(c, true);
+  c.state = 'leaving'; c.speed = 2.15; c.bubbleTimer = 2.4; c.talkT = 0; c.cheer = 0; c.moving = false;
+  c.ch.setParcel(false); c.ch.setEating(false);
+  if (seat) { c.path = exitPathFromSeat(seat); c.pathI = 0; }
+  else { c.path = null; c.target.copy(exitFor(c)); }
   setBubble(c, 'angry', 'Bohat der kar di! Main ja raha hoon.', 'بہت دیر کر دی!');
   queue.shift();
   assignSlots();
@@ -354,52 +435,92 @@ function floatCash(worldPos, main, sub) {
   setTimeout(() => el.remove(), 1700);
 }
 
+function finishMeal(c) {
+  const seat = releaseSeat(c, true);
+  c.ch.setEating(false);
+  c.state = 'leaving'; c.speed = 2.05; c.cheer = 0; c.talkT = 0; c.moving = false; c.bubbleTimer = 0;
+  if (seat) { c.path = exitPathFromSeat(seat); c.pathI = 0; }
+  else { c.path = null; c.target.copy(exitFor(c)); }
+  setBubble(c, 'none');
+}
+
 function updateCustomers(dt) {
   for (let i = customers.length - 1; i >= 0; i--) {
     const c = customers[i];
-    if (c.state === 'leaving') {
+    if (c.state === 'toQueue') {
+      const dx = c.target.x - c.group.position.x, dz = c.target.z - c.group.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.06) {
+        c.moving = false; c.state = 'atQueue';
+        if (queue[0] === c && !state.order) startOrder(c);
+        else if (c.slot >= 1) setBubble(c, 'queue', c.slot === 1 ? 'Mera number?' : 'Line me hoon...');
+      } else {
+        const step = Math.min(d, c.speed * dt);
+        c.group.position.x += (dx / d) * step; c.group.position.z += (dz / d) * step;
+        c.group.rotation.y = lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+        c.moving = true;
+      }
+    } else if (c.state === 'atQueue') {
+      c.moving = false;
+    } else if (c.state === 'ordering') {
+      c.moving = false;
+      if (c.talkT > 0) c.talkT = Math.max(0, c.talkT - dt);
+      // After placing the order the customer walks through the glass door to a free table.
+      if (c.talkT <= 0 && state.order && state.order.customer === c) {
+        setBubble(c, 'none');
+        c.state = 'toSeat'; c.speed = 2.0; c.path = seatPath(c.seat); c.pathI = 0; c.moving = true;
+      }
+    } else if (c.state === 'toSeat') {
+      if (stepPath(c, dt)) {
+        if (c.seat) {
+          c.group.position.set(c.seat.x, 0, c.seat.z);
+          c.group.rotation.y = c.seat.rot;
+          c.state = 'seated'; c.moving = false;
+          setBubble(c, 'queue', 'Bhai jaldi banao!');
+        } else { c.state = 'seated'; c.moving = false; }
+      }
+    } else if (c.state === 'seated') {
+      c.moving = false;
+      if (c.seat) c.group.rotation.y = lerpAngle(c.group.rotation.y, c.seat.rot, Math.min(1, dt * 8));
+    } else if (c.state === 'eating') {
+      c.moving = false;
+      c.eatT -= dt;
+      c.cheer = Math.max(0, c.cheer - dt * 0.55);
+      if (c.bubbleTimer > 0) {
+        c.bubbleTimer -= dt;
+        if (c.bubbleTimer <= 0) setBubble(c, 'none');
+      }
+      if (c.eatT < EAT_TIME - 2.2 && c.eatT > 1.4 && c.bubbleMode === 'none') setBubble(c, 'happy', 'Wah! Kya swaad hai!', 'واہ! کیا ذائقہ ہے!');
+      if (c.eatT <= 1.4 && c.bubbleMode === 'happy') setBubble(c, 'none');
+      if (c.eatT <= 0) finishMeal(c);
+    } else if (c.state === 'leaving') {
       c.cheer = Math.max(0, c.cheer - dt * 0.55);
       if (c.bubbleMode === 'happy' || c.bubbleMode === 'angry') {
         c.bubbleTimer -= dt;
         if (c.bubbleTimer <= 0) setBubble(c, 'none');
       }
-    } else if (c.state === 'ordering') {
-      if (c.talkT > 0) c.talkT = Math.max(0, c.talkT - dt);
-    }
-    if (c.state === 'toQueue' || c.state === 'leaving') {
-      const dx = c.target.x - c.group.position.x, dz = c.target.z - c.group.position.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.06) {
-        c.moving = false;
-        if (c.state === 'toQueue') {
-          c.state = 'atQueue';
-          if (queue[0] === c && !state.order) {
-            startOrder(c);
-          } else if (c.slot >= 1) {
-            setBubble(c, 'queue', c.slot === 1 ? 'Mera number?' : 'Line me hoon...');
-          }
-        } else {
-          removeCustomer(i);
-          continue;
-        }
+      if (c.path) {
+        if (stepPath(c, dt)) { removeCustomer(i); continue; }
       } else {
+        const dx = c.target.x - c.group.position.x, dz = c.target.z - c.group.position.z, d = Math.hypot(dx, dz);
+        if (d < 0.08) { removeCustomer(i); continue; }
         const step = Math.min(d, c.speed * dt);
-        c.group.position.x += (dx / d) * step;
-        c.group.position.z += (dz / d) * step;
+        c.group.position.x += (dx / d) * step; c.group.position.z += (dz / d) * step;
         c.group.rotation.y = lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
         c.moving = true;
       }
-    } else {
-      c.moving = false;
     }
     if (c.state === 'atQueue' || c.state === 'ordering') {
       const face = c.slot === 0 ? 0 : (c.slot === 1 ? 0.2 : -0.2);
       c.group.rotation.y = lerpAngle(c.group.rotation.y, face, Math.min(1, dt * 7));
     }
-    const talk = (c.state === 'ordering' && c.talkT > 0) || (c.state === 'atQueue' && c.slot === 0 && c.talkT > 0);
+    const seated = c.state === 'seated' || c.state === 'eating';
+    const talk = c.state === 'ordering' && c.talkT > 0;
     c.ch.animate(dt, {
-      moving: c.moving, speed: c.speed / 1.6, talk,
+      moving: c.moving, speed: c.speed / 1.7, talk,
       cheer: c.cheer, angry: c.state === 'leaving' && c.bubbleMode === 'angry' && c.bubbleTimer > 0,
+      sit: seated ? 1 : 0, seatY: world.STOOL_TOP, eat: c.state === 'eating' && c.eatT < EAT_TIME - 0.85 && c.eatT > 0.6,
+      time: state.time,
     });
   }
 }
@@ -409,7 +530,7 @@ function updateBubbles() {
   const w = window.innerWidth, h = window.innerHeight;
   for (const c of customers) {
     if (c.bubbleMode === 'none') { c.bubbleEl.style.display = 'none'; continue; }
-    _v.set(c.group.position.x, c.group.position.y + 1.98 * c.preset.height + (c.preset.kind === 'kid' ? 0.06 : 0), c.group.position.z).project(camera);
+    _v.set(c.group.position.x, c.group.position.y + 1.96 * c.preset.height + (c.preset.kind === 'kid' ? 0.1 : 0), c.group.position.z).project(camera);
     if (_v.z > 1 || _v.z < -1 || _v.x < -1.25 || _v.x > 1.25 || _v.y > 1.45 || _v.y < -1.3) {
       c.bubbleEl.style.display = 'none'; continue;
     }
@@ -424,7 +545,9 @@ function spawnTick(dt) {
   if (queue.length >= 3) return;
   state.nextSpawn -= dt;
   if (state.nextSpawn <= 0) {
-    if (customers.filter((c) => c.state !== 'leaving').length < 3) {
+    const waiting = customers.filter((c) => c.state !== 'leaving' && c.state !== 'eating').length;
+    const eaters = customers.filter((c) => c.state === 'eating').length;
+    if (waiting < 3 && eaters < 4) {
       spawnCustomer();
       state.nextSpawn = Math.max(2.3, 5.6 - (state.day - 1) * 0.45) + Math.random() * 1.5;
     } else {
@@ -462,6 +585,7 @@ function nextDay() {
   if (!state.modalOpen) return;
   dayModal.classList.add('hidden');
   state.modalOpen = false;
+  clearDiners();
   state.day += 1;
   state.servedToday = 0;
   state.earnedToday = 0;
@@ -546,7 +670,10 @@ function updatePrompt(force = false) {
   if (state.phase === 'playing' && !state.modalOpen && state.order && step) {
     const need = NEED[step];
     const on = t ? (t.type === 'station' ? t.id : (t.customer === state.order.customer ? 'customer' : null)) : null;
-    if (on === need) {
+    if (on === need && need === 'customer' && state.order.customer.state !== 'seated') {
+      // The customer is still walking to the table; do not serve before they sit.
+      visible = true; dim = true; title = STEP_TITLE[step]; sub = `${state.order.customer.name} table par baith raha hai…`;
+    } else if (on === need) {
       const info = promptInfoFor(step, true);
       visible = true; title = info.title; sub = info.sub; hold = info.hold; showMeter = info.showMeter;
     } else if (t && t.type === 'station') {
@@ -585,7 +712,7 @@ function refreshTarget() {
   camera.updateMatrixWorld(true);
   raycaster.setFromCamera(NDC0, camera);
   const list = world.raycastTargets.slice();
-  for (const c of customers) if (c.state !== 'leaving') list.push(c.hit);
+  for (const c of customers) if (c.state !== 'leaving' && c.state !== 'eating') list.push(c.hit);
   const hits = raycaster.intersectObjects(list, false);
   let t = null;
   for (const h of hits) {
@@ -651,6 +778,10 @@ function pressUse() {
   const step = STEP_ORDER[state.step], c = state.cook, o = state.order, item = o.item;
   const on = t ? (t.type === 'station' ? t.id : (t.customer === o.customer ? 'customer' : null)) : null;
   if (on !== NEED[step]) { hintWrong(); return; }
+  if (NEED[step] === 'customer' && o.customer.state !== 'seated') {
+    showToast(`${o.customer.name} table par baith raha hai…`, 'info', 1500);
+    return;
+  }
 
   if (step === 'bun') {
     c.bunTaken = true;
@@ -780,7 +911,7 @@ function setIntroCamera(t) {
 
 function fppPose() {
   const sp = Math.hypot(player.vx, player.vz);
-  const sf = Math.min(1, sp / 2.1);
+  const sf = Math.min(1, sp / 2.5);
   const bob = Math.sin(player.bob) * 0.02 * sf;
   const sway = Math.cos(player.bob * 0.5) * 0.008 * sf;
   return { x: player.x + sway, y: 1.62 + bob, z: player.z, yaw: state.yaw + Math.sin(player.bob * 0.5) * 0.003 * sf, pitch: state.pitch };
@@ -814,17 +945,20 @@ function updateMovement(dt) {
   f += -joy.y; r += joy.x;
   const len = Math.hypot(f, r);
   if (len > 1) { f /= len; r /= len; }
+  // Shift on a keyboard or pushing the joystick fully forward makes the player run.
+  const wantRun = !!(keys.ShiftLeft || keys.ShiftRight) || (joy.active && Math.hypot(joy.x, joy.y) > 0.86);
+  player.running = wantRun && len > 0.35;
+  const speed = player.running ? 4.15 : 2.6;
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
-  const tx = (-sin * f + cos * r) * 2.15;
-  const tz = (-cos * f - sin * r) * 2.15;
+  const tx = (-sin * f + cos * r) * speed;
+  const tz = (-cos * f - sin * r) * speed;
   const k = Math.min(1, dt * (len > 0.05 ? 11 : 9));
   player.vx += (tx - player.vx) * k;
   player.vz += (tz - player.vz) * k;
-  player.x += player.vx * dt;
-  player.z += player.vz * dt;
-  const nx = clamp(player.x, -2.25, 2.25), nz = clamp(player.z, 1.08, 2.3);
-  if (nx !== player.x) { player.x = nx; player.vx = 0; }
-  if (nz !== player.z) { player.z = nz; player.vz = 0; }
+  // Walk behind the counter, through the kitchen opening and around the tables; slide along obstacles.
+  const nx = player.x + player.vx * dt, nz = player.z + player.vz * dt;
+  if (world.canStand(nx, player.z)) player.x = nx; else player.vx = 0;
+  if (world.canStand(player.x, nz)) player.z = nz; else player.vz = 0;
   const sp = Math.hypot(player.vx, player.vz);
   if (sp > 0.25) {
     const prev = Math.floor(player.bob / Math.PI);
@@ -863,8 +997,9 @@ function update(dt) {
 
 function animateStatic(dt) {
   const t = state.time;
-  if (chaiWala) chaiWala.animate(dt, { moving: false, talk: Math.sin(t * 0.5) > 0.55 && Math.sin(t * 0.17) > -0.2 });
-  if (chaiCustomer) chaiCustomer.animate(dt, { moving: false, talk: false, cheer: 0 });
+  if (chaiWala) chaiWala.animate(dt, { moving: false, talk: Math.sin(t * 0.5) > 0.55 && Math.sin(t * 0.17) > -0.2, time: t });
+  if (chaiCustomer) chaiCustomer.animate(dt, { moving: false, talk: false, cheer: 0, time: t });
+  for (const w of workers) w.animate(dt, { moving: false, work: true, cheer: 0, time: t });
 }
 
 function tickWorld(dt) {
@@ -949,8 +1084,8 @@ function startShift(animated = true) {
   introEl.classList.add('fade');
   setTimeout(() => introEl.classList.add('hidden'), 450);
   hud.classList.remove('hidden');
-  player.x = 0; player.z = 1.6; player.vx = 0; player.vz = 0; player.bob = 0;
-  state.yaw = 0; state.pitch = -0.2;
+  player.x = -0.55; player.z = 1.72; player.vx = 0; player.vz = 0; player.bob = 0; player.running = false;
+  state.yaw = 0; state.pitch = -0.16;
   if (animated) {
     state.introT = 0;
     introStart.pos.copy(camera.position); introStart.quat.copy(camera.quaternion);
@@ -981,13 +1116,19 @@ function resetSave() {
 // ------------------------------------------------------------------ boot
 function makeStaticPeople() {
   chaiWala = createCustomer(LOOK_PRESETS[5]);
-  chaiWala.group.position.set(-6.35, 0, 0.0);
-  chaiWala.group.rotation.y = Math.PI + 0.12;
+  chaiWala.group.position.set(-8.75, 0, -0.1);
+  chaiWala.group.rotation.y = Math.PI + 0.1;
   scene.add(chaiWala.group);
   chaiCustomer = createCustomer(LOOK_PRESETS[1]);
-  chaiCustomer.group.position.set(-5.25, 0, -1.25);
+  chaiCustomer.group.position.set(-7.55, 0, -1.35);
   chaiCustomer.group.rotation.y = 0.35;
   scene.add(chaiCustomer.group);
+  // Two shop workers in red shirts behind the counter.
+  const w1 = createCustomer(WORKER_LOOKS[0]);
+  w1.group.position.set(-4.45, 0, 1.52); w1.group.rotation.y = Math.PI - 0.06; scene.add(w1.group); workers.push(w1);
+  const w2 = createCustomer(WORKER_LOOKS[1]);
+  w2.group.position.set(-3.66, 0, 2.28); w2.group.rotation.y = -2.72; scene.add(w2.group); workers.push(w2);
+  seats = world.seats;
 }
 
 async function boot() {
@@ -1202,11 +1343,22 @@ function debugLookAt(id) {
   if (state.phase === 'intro') startShift(false);
   let p = null;
   if (id === 'customer') {
-    const c = (state.order && state.order.customer) || queue[0];
+    const c = (state.order && state.order.customer) || customers.find((x) => x.state === 'seated' || x.state === 'eating') || queue[0];
     if (!c) return { ok: false, reason: 'no customer' };
-    p = new THREE.Vector3(c.group.position.x, 1.08 * c.preset.height, c.group.position.z);
+    const seatedNow = c.state === 'seated' || c.state === 'eating';
+    p = new THREE.Vector3(c.group.position.x, seatedNow ? c.group.position.y + 0.80 * c.preset.height : 1.08 * c.preset.height, c.group.position.z);
   } else if (id === 'counter') {
-    p = new THREE.Vector3(0, 1.12, 0.0);
+    p = new THREE.Vector3(-0.6, 1.12, 0.0);
+  } else if (id === 'mural') {
+    p = new THREE.Vector3(5.26, 2.2, 4.65);
+  } else if (id === 'backwall') {
+    p = new THREE.Vector3(2.4, 2.2, 9.0);
+  } else if (id === 'dining') {
+    p = new THREE.Vector3(3.05, 1.3, 6.2);
+  } else if (id === 'worker') {
+    p = new THREE.Vector3(-4.35, 1.2, 1.5);
+  } else if (id === 'sign') {
+    p = new THREE.Vector3(0, 4.3, 0);
   } else if (STATIONS[id]) {
     p = STATIONS[id].pos.clone();
   } else return { ok: false, reason: 'unknown target' };
@@ -1240,7 +1392,8 @@ function getState() {
     prompt: prompt.classList.contains('hidden') ? null : { title: promptTitle.textContent, sub: promptSub.textContent, dim: prompt.classList.contains('dim'), key: promptKey.textContent },
     ticketVisible: !ticketBody.classList.contains('hidden'), ticketTitle: ticketItem.textContent, ticketPrice: ticketPrice.textContent,
     queue: queue.map((c) => ({ name: c.name, state: c.state, slot: c.slot, item: c.itemChoice ? c.itemChoice.id : null, pos: [Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2))] })),
-    customers: customers.map((c) => ({ name: c.name, state: c.state, bubble: c.bubbleMode, bubbleText: c.bubbleEl.textContent, pos: [Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2))], rot: Number(c.group.rotation.y.toFixed(2)) })),
+    customers: customers.map((c) => ({ name: c.name, state: c.state, bubble: c.bubbleMode, bubbleText: c.bubbleEl.textContent, pos: [Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2))], y: Number(c.group.position.y.toFixed(2)), rot: Number(c.group.rotation.y.toFixed(2)), seat: c.seat ? c.seat.index : null, eatT: Number(c.eatT.toFixed(1)), eating: c.state === 'eating' })),
+    running: player.running, seatsFree: seats.filter((s) => !s.occupied).length, workers: workers.length,
     player: { x: Number(player.x.toFixed(3)), z: Number(player.z.toFixed(3)), yaw: Number(state.yaw.toFixed(3)), pitch: Number(state.pitch.toFixed(3)) },
     camera: [Number(camera.position.x.toFixed(2)), Number(camera.position.y.toFixed(2)), Number(camera.position.z.toFixed(2))], fov: camera.fov,
     quality: tierName, autoQuality, manualQuality, pixelRatio: Number(renderer.getPixelRatio().toFixed(2)), renderScale,
@@ -1255,6 +1408,7 @@ window.__game = {
   start() { startShift(false); return getState(); },
   spawn(item = null, presetIndex = null) { if (state.phase === 'playing' && !state.modalOpen) spawnCustomer(item, presetIndex != null ? LOOK_PRESETS[presetIndex] : null, true); return getState(); },
   simulate, lookAt: debugLookAt,
+  teleport(x, z) { if (world.canStand(x, z)) { player.x = x; player.z = z; player.vx = 0; player.vz = 0; } updateCameraPose(0); refreshTarget(); return getState(); },
   use() { pressUse(); releaseUse(); return getState(); },
   hold(sec) {
     pressUse();

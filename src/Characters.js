@@ -110,20 +110,26 @@ function stdMat(color, rough = 0.85, extra = {}) {
 }
 
 export const LOOK_PRESETS = [
-  { name: 'Aslam Bhai', kind: 'kurta', skin: 0xa86a45, kameez: 0xf2efe6, shalwar: 0xe8e3d5, hair: 0x17120f, mustache: true, height: 1.0 },
-  { name: 'Bilal', kind: 'shirt', skin: 0xb57a52, kameez: 0x2f6f8f, shalwar: 0x2b2f3a, hair: 0x15100d, mustache: true, height: 1.02 },
-  { name: 'Danish', kind: 'kurta', skin: 0xc08a5e, kameez: 0x7fb6a4, shalwar: 0xf0ece0, hair: 0x1a1410, height: 0.98 },
-  { name: 'Usman', kind: 'shirt', skin: 0xa2673f, kameez: 0xb33a2e, shalwar: 0x26354d, hair: 0x16110d, mustache: true, height: 1.04 },
-  { name: 'Salman', kind: 'kurta', skin: 0xc9956b, kameez: 0x2e3f66, shalwar: 0xd9d4c8, hair: 0x14110e, height: 1.0 },
-  { name: 'Chacha Rafiq', kind: 'elder', skin: 0x9c6742, kameez: 0xf3f0e7, shalwar: 0xe9e4d8, hair: 0xd9d5cf, beard: 0xe8e4dc, cap: true, height: 0.95 },
-  { name: 'Faizan', kind: 'kurta', skin: 0xb98258, kameez: 0xd9a83c, shalwar: 0xf2eee3, hair: 0x17120e, height: 1.03 },
-  { name: 'Imran', kind: 'shirt', skin: 0xa9714a, kameez: 0x5a8f4f, shalwar: 0x2d2f36, hair: 0x1a1410, height: 0.99 },
-  { name: 'Sana', kind: 'woman', skin: 0xc28a61, kameez: 0xc94f6d, dupatta: 0xf0b23e, shalwar: 0xf1e8da, height: 0.94 },
-  { name: 'Ayesha', kind: 'woman', skin: 0xb77e56, kameez: 0x3e7d9c, dupatta: 0xf3e7cf, shalwar: 0xf3ede2, height: 0.92 },
-  { name: 'Rukhsana Aunty', kind: 'woman', skin: 0xa56e48, kameez: 0x6a4c93, dupatta: 0xe9c46a, shalwar: 0xefe7da, hair: 0x2a2422, height: 0.9 },
-  { name: 'Faiza', kind: 'woman', skin: 0xc99771, kameez: 0x2f8f7a, dupatta: 0xef7b45, shalwar: 0xf5f0e6, hair: 0x2a1c16, height: 0.93 },
-  { name: 'Chhotu', kind: 'kid', skin: 0xbd855b, kameez: 0x3b82b8, shalwar: 0xe8e2d5, hair: 0x18120e, height: 0.74 },
-  { name: 'Babu', kind: 'kid', skin: 0xb47b52, kameez: 0xe2703a, shalwar: 0x2f3b55, hair: 0x15100d, height: 0.7 },
+  { name: 'Aslam Bhai', kind: 'kurta', skin: 0x9c6a49, kameez: 0xd9d4c8, shalwar: 0xcfc8ba, hair: 0x17120f, mustache: true, height: 1.0 },
+  { name: 'Bilal', kind: 'shirt', skin: 0xa87553, kameez: 0x30485c, shalwar: 0x2b3546, hair: 0x15100d, mustache: true, height: 1.02 },
+  { name: 'Danish', kind: 'kurta', skin: 0xb27f5a, kameez: 0x6c8a84, shalwar: 0xc9c2b2, hair: 0x1a1410, height: 0.98 },
+  { name: 'Usman', kind: 'shirt', skin: 0x9a6242, kameez: 0x8c2f2a, shalwar: 0x2c3a52, hair: 0x16110d, mustache: true, height: 1.04 },
+  { name: 'Salman', kind: 'kurta', skin: 0xb98867, kameez: 0x2b3852, shalwar: 0xbdb5a6, hair: 0x14110e, height: 1.0 },
+  { name: 'Chacha Rafiq', kind: 'elder', skin: 0x8f6040, kameez: 0xd8d5ca, shalwar: 0xc7c2b6, hair: 0xbcb8b0, beard: 0xcac6be, cap: true, height: 0.95 },
+  { name: 'Faizan', kind: 'kurta', skin: 0xab7753, kameez: 0x9a7a3c, shalwar: 0xcfc9bb, hair: 0x17120e, height: 1.03 },
+  { name: 'Imran', kind: 'shirt', skin: 0x996544, kameez: 0x516b4a, shalwar: 0x2c3540, hair: 0x1a1410, height: 0.99 },
+  { name: 'Sana', kind: 'woman', skin: 0xb17d59, kameez: 0x9e3349, dupatta: 0xc99a36, shalwar: 0xd6cdbd, height: 0.94 },
+  { name: 'Ayesha', kind: 'woman', skin: 0xa67451, kameez: 0x355d73, dupatta: 0xd8cfbd, shalwar: 0xd3ccc0, height: 0.92 },
+  { name: 'Rukhsana Aunty', kind: 'woman', skin: 0x956443, kameez: 0x54427a, dupatta: 0xcbb06c, shalwar: 0xd2c8b8, hair: 0x2a2422, height: 0.9 },
+  { name: 'Faiza', kind: 'woman', skin: 0xb48563, kameez: 0x2f6f63, dupatta: 0xc26a3a, shalwar: 0xd8d0c3, hair: 0x2a1c16, height: 0.93 },
+  { name: 'Chhotu', kind: 'kid', skin: 0xac7953, kameez: 0x3a648c, shalwar: 0xcac4b8, hair: 0x18120e, height: 0.74 },
+  { name: 'Babu', kind: 'kid', skin: 0xa4704b, kameez: 0xb85a30, shalwar: 0x2f3b55, hair: 0x15100d, height: 0.7 },
+];
+
+// Shop workers behind the counter (red uniform shirt, dark trousers).
+export const WORKER_LOOKS = [
+  { name: 'Rashid', kind: 'shirt', skin: 0xa06a47, kameez: 0xa8221c, shalwar: 0x23262d, hair: 0x15100d, mustache: true, height: 1.03 },
+  { name: 'Kamran', kind: 'shirt', skin: 0xb17a51, kameez: 0xb62820, shalwar: 0x1e2128, hair: 0x16110d, height: 1.0, cap: true },
 ];
 
 // ---------------------------------------------------------------- hands
@@ -178,6 +184,27 @@ function makeParcelProp(paperMat, darkMat) {
   // twist at the top
   b.add(cylinderGeo(0.010, 0.030, 0.040, 10), paperMat, 0.012, -0.018, 0, 0, 0, -0.22);
   b.ell(paperMat, 0.018, 0.004, 0, 0.022, 0.012, 0.018, 0, 0, 0, 8, 6);
+  b.build(g, { cast: true });
+  return g;
+}
+
+// Unwrapped Anda Burger held while the customer eats at a table.
+function makeBurgerProp() {
+  const g = new THREE.Group();
+  const b = new Builder();
+  const bun = stdMat(0xc98a45, 0.8);
+  const patty = stdMat(0x5b2f1c, 0.9);
+  const egg = stdMat(0xf4e9d2, 0.55);
+  const yolk = stdMat(0xe6a01e, 0.45);
+  const cheese = stdMat(0xe9ad2f, 0.6);
+  const leaf = stdMat(0x4c6f35, 0.85);
+  b.add(cylinderGeo(0.048, 0.042, 0.022, 14), bun, 0, -0.128, 0);
+  b.add(cylinderGeo(0.050, 0.050, 0.014, 14), patty, 0, -0.112, 0);
+  b.add(cylinderGeo(0.044, 0.048, 0.012, 14), egg, 0, -0.098, 0);
+  b.ell(yolk, 0.004, -0.090, 0.004, 0.018, 0.007, 0.018, 0, 0, 0, 10, 6);
+  b.add(new THREE.BoxGeometry(0.074, 0.006, 0.074), cheese, 0, -0.087, 0, 0, PI / 4, 0);
+  b.add(cylinderGeo(0.047, 0.050, 0.010, 12), leaf, 0, -0.080, 0);
+  b.ell(bun, 0, -0.070, 0, 0.048, 0.030, 0.048, 0, 0, 0, 14, 8);
   b.build(g, { cast: true });
   return g;
 }
@@ -392,13 +419,18 @@ export function createCustomer(look) {
   const elbowL = armObjs[-1].elbow, elbowR = armObjs[1].elbow;
   const handL = armObjs[-1].hand, handR = armObjs[1].hand;
 
-  // parcel prop held in the right hand after the order is served
+  // parcel prop held in the right hand after the order is served, and the unwrapped burger while eating
   const prop = makeParcelProp(paperMat, paperDark);
   prop.position.set(-0.082, -0.064, 0.016);
   prop.rotation.set(-0.25, 0.25, 0.18);
   prop.scale.setScalar(1.14);
   prop.visible = false;
   handR.add(prop);
+  const burgerProp = makeBurgerProp();
+  burgerProp.position.set(-0.078, -0.078, 0.030);
+  burgerProp.rotation.set(-0.35, 0.2, 0.12);
+  burgerProp.visible = false;
+  handR.add(burgerProp);
 
   // ============================================================ head
   const head = new THREE.Group();
@@ -554,40 +586,57 @@ export function createCustomer(look) {
 
   const scale = look.height ?? 1;
   root.scale.setScalar(scale);
-  if (kid) head.scale.setScalar(1.13);
+  if (kid) head.scale.setScalar(1.10); else head.scale.setScalar(0.95);
+  head.position.y = 1.50;
 
   // ============================================================ animation
   const anim = {
     phase: Math.random() * 6,
-    move: 0, talk: 0, cheer: 0, angry: 0,
+    move: 0, talk: 0, cheer: 0, angry: 0, sit: 0, eat: 0, work: 0,
     legL: 0, legR: 0, kneeL: 0, kneeR: 0,
     armLx: 0, armRx: 0, armLz: -0.075, armRz: 0.075,
     elbowL: -0.14, elbowR: -0.14,
     twistL: 0, twistR: 0, headYaw: 0, headPitch: 0,
-    hasParcel: false,
+    hasParcel: false, sitting: false, eating: false,
   };
 
   function animate(dt, p = {}) {
-    const moving = !!p.moving;
+    const moving = !!p.moving && !p.sit;
     const speed = p.speed ?? 1;
     const talkT = p.talk ? 1 : 0;
     const cheerT = Math.max(0, Math.min(1, p.cheer || 0));
     const angryT = p.angry ? 1 : 0;
+    const sitT = Math.max(0, Math.min(1, p.sit || 0));
+    const eatT = p.eat ? 1 : 0;
+    const workT = p.work ? 1 : 0;
     const k = Math.min(1, dt * 10);
     anim.move += ((moving ? 1 : 0) - anim.move) * k;
     anim.talk += (talkT - anim.talk) * Math.min(1, dt * 9);
     anim.cheer = cheerT;
     anim.angry += (angryT - anim.angry) * Math.min(1, dt * 8);
+    anim.sit += (sitT - anim.sit) * Math.min(1, dt * 7);
+    anim.eat += (eatT - anim.eat) * Math.min(1, dt * 5);
+    anim.work += (workT - anim.work) * Math.min(1, dt * 5);
+    anim.sitting = sitT > 0.5; anim.eating = eatT > 0.5;
     if (moving) anim.phase += dt * 7.2 * speed;
-    const t = performance.now() * 0.001;
+    const t = p.time ?? (performance.now() * 0.001);
     const sw = Math.sin(anim.phase);
     const move = anim.move;
+    const sit = anim.sit;
 
-    // ---- legs: hip swing + knee bend on the trailing leg
+    // ---- legs: hip swing + knee bend on the trailing leg; bent while sitting on a stool
     const swing = sw * 0.50 * move;
-    const tLegL = -swing, tLegR = swing;
-    const tKneeL = 0.04 + Math.max(0, -sw) * 0.85 * move;
-    const tKneeR = 0.04 + Math.max(0, sw) * 0.85 * move;
+    let tLegL = -swing, tLegR = swing;
+    let tKneeL = 0.04 + Math.max(0, -sw) * 0.85 * move;
+    let tKneeR = 0.04 + Math.max(0, sw) * 0.85 * move;
+    if (sit > 0.001) {
+      const wig = Math.sin(t * 0.8 + anim.phase) * 0.025;
+      tLegL = tLegL + ((-1.47 + wig) - tLegL) * sit;
+      tLegR = tLegR + ((-1.43 - wig) - tLegR) * sit;
+      tKneeL = tKneeL + ((1.50 + wig * 0.6) - tKneeL) * sit;
+      tKneeR = tKneeR + ((1.46 - wig * 0.6) - tKneeR) * sit;
+    }
+    root.position.y = sit * ((p.seatY ?? 0.60) - 0.92 * scale);
     const lk = Math.min(1, dt * 14);
     anim.legL += (tLegL - anim.legL) * lk; anim.legR += (tLegR - anim.legR) * lk;
     anim.kneeL += (tKneeL - anim.kneeL) * lk; anim.kneeR += (tKneeR - anim.kneeR) * lk;
@@ -601,6 +650,39 @@ export function createCustomer(look) {
     let exR = -0.16 - 0.18 * Math.max(0, sw) * move;
     let szL = -0.075, szR = 0.075;
     let twL = 0, twR = 0;
+    let tPitchAdd = 0;
+
+    // sitting: arms rest forward toward the steel table
+    if (sit > 0.001) {
+      sxL = sxL + ((-0.70 - sxL) * sit); exL = exL + ((-0.98 - exL) * sit); szL = szL + ((-0.12 - szL) * sit); twL += PI * 0.20 * sit;
+      sxR = sxR + ((-0.70 - sxR) * sit); exR = exR + ((-0.98 - exR) * sit); szR = szR + ((0.12 - szR) * sit); twR += -PI * 0.20 * sit;
+    }
+
+    // eating: right hand lifts the unwrapped burger to the mouth in slow bites
+    const eat = anim.eat;
+    if (eat > 0.01) {
+      const lift = Math.pow(Math.max(0, Math.sin(t * 3.3 + anim.phase)), 1.3);
+      sxR = sxR + ((-1.00 - lift * 0.55) - sxR) * eat;
+      exR = exR + ((-1.62 - lift * 0.42) - exR) * eat;
+      szR = szR + (0.11 - szR) * eat;
+      twR = twR + (-PI * 0.46 - twR) * eat;
+      tPitchAdd += eat * (0.10 + lift * 0.12);
+    }
+
+    // workers: one hand works the tawa / plate while the other steadies it
+    const work = anim.work;
+    if (work > 0.01) {
+      const stir = Math.sin(t * 5.4 + anim.phase);
+      sxR = sxR + ((-0.96 - stir * 0.10) - sxR) * work;
+      exR = exR + ((-1.36 + stir * 0.20) - exR) * work;
+      szR = szR + (0.15 - szR) * work;
+      twR = twR + (-PI * 0.32 - twR) * work;
+      sxL = sxL + (-0.78 - sxL) * work;
+      exL = exL + ((-1.28 + Math.sin(t * 4.1) * 0.07) - exL) * work;
+      szL = szL + (-0.14 - szL) * work;
+      twL = twL + (PI * 0.32 - twL) * work;
+      tPitchAdd += work * 0.22;
+    }
 
     // talking: raise the right hand in front of the chest and gesture toward the shop
     const tw = anim.talk;
@@ -657,18 +739,19 @@ export function createCustomer(look) {
     const hop = ch > 0.02 ? Math.abs(Math.sin(ch * PI * 3)) * 0.06 * ch : 0;
     body.position.y = bob + hop;
     body.rotation.z = moving ? Math.sin(anim.phase) * 0.018 * move : Math.sin(t * 0.5 + anim.phase) * 0.008;
-    body.rotation.x = moving ? 0.035 * move : 0;
+    body.rotation.x = (moving ? 0.035 * move : 0) + sit * 0.05;
     body.rotation.y = moving ? Math.sin(anim.phase) * 0.05 * move : 0;
 
     // ---- head: talking nods, angry shakes, gentle idle look
     const tYaw = (an > 0.05 ? Math.sin(t * 12) * 0.16 * an : 0) + (tw > 0.02 ? Math.sin(t * 3.1) * 0.045 * tw : 0) + Math.sin(t * 0.45 + anim.phase) * 0.03;
-    const tPitch = (an > 0.05 ? 0.08 * an : 0) + (tw > 0.02 ? Math.sin(t * 8) * 0.035 * tw : 0) + (ch > 0.02 ? -0.10 * ch : 0);
+    const tPitch = (an > 0.05 ? 0.08 * an : 0) + (tw > 0.02 ? Math.sin(t * 8) * 0.035 * tw : 0) + (ch > 0.02 ? -0.10 * ch : 0) + tPitchAdd;
     anim.headYaw += (tYaw - anim.headYaw) * Math.min(1, dt * 8);
     anim.headPitch += (tPitch - anim.headPitch) * Math.min(1, dt * 8);
     head.rotation.set(anim.headPitch, anim.headYaw, 0);
 
     // ---- mouth opens while talking / cheering, smiles otherwise
-    const talkOpen = anim.talk * (0.45 + 0.55 * Math.max(0, Math.sin(t * 14 + anim.phase)));
+    const chew = anim.eat * Math.pow(Math.max(0, Math.sin(t * 3.3 + anim.phase + 0.7)), 3);
+    const talkOpen = anim.talk * (0.45 + 0.55 * Math.max(0, Math.sin(t * 14 + anim.phase))) + chew * 0.75;
     mouth.scale.y = 1 + talkOpen * 1.25;
     mouth.scale.x = 1 + talkOpen * 0.10 + ch * 0.22;
     gap.scale.y = 1 + talkOpen * 2.2;
@@ -679,9 +762,10 @@ export function createCustomer(look) {
   animate(0.016, {});
   return {
     group: root,
-    parts: { body, head, armL, armR, elbowL, elbowR, handL, handR, legL, legR, mouth, hit, prop },
+    parts: { body, head, armL, armR, elbowL, elbowR, handL, handR, legL, legR, mouth, hit, prop, burgerProp },
     animate,
-    setParcel(v) { anim.hasParcel = !!v; prop.visible = !!v; },
+    setParcel(v) { anim.hasParcel = !!v; prop.visible = !!v; if (v) burgerProp.visible = false; },
+    setEating(v) { burgerProp.visible = !!v; anim.hasParcel = false; prop.visible = false; },
     preset: look,
   };
 }
