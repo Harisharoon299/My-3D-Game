@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Karachi City</string>
-    <string name="title_activity_main">Karachi City</string>
+    <string name="app_name">Anda Burger Shop</string>
+    <string name="title_activity_main">Anda Burger Shop</string>
     <string name="package_name">com.hubdam.colony</string>
     <string name="custom_url_scheme">com.hubdam.colony</string>
 </resources>

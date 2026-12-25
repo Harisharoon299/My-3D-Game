@@ -2,13 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#1b1712" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#120d0b" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Karachi City — Phase 1</title>
+    <title>Anda Burger Point — Karachi</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23e2a12d'/%3E%3Ctext x='32' y='42' font-size='28' font-family='Arial' font-weight='900' text-anchor='middle' fill='%236e1b12'%3EAB%3C/text%3E%3C/svg%3E" />
     <style>
       @font-face {
         font-family: 'Noto Nastaliq Urdu';
@@ -20,49 +18,91 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="game" aria-label="Hub Dam Colony 3D game view"></canvas>
+      <canvas id="game" aria-label="Anda Burger Point 3D game"></canvas>
 
       <div id="loading">
         <div class="loading-card">
-          <div class="brand-mark">KHI</div>
-          <h1>KARACHI CITY</h1>
-          <p id="loadingText">Building the streets of Karachi...</p>
+          <div class="brand-mark"><span>AB</span></div>
+          <h1>ANDA BURGER POINT</h1>
+          <p id="loadingText">Shop garam ki ja rahi hai...</p>
           <div class="loader"><span></span></div>
         </div>
       </div>
 
+      <div id="intro" class="overlay hidden">
+        <div class="intro-panel">
+          <div class="intro-badge"><i></i> KARACHI STREET FOOD &middot; 3D FIRST PERSON</div>
+          <h1 class="intro-title">
+            <span class="intro-en">ANDA BURGER</span>
+            <span class="intro-urdu">انڈا برگر پوائنٹ</span>
+          </h1>
+          <p class="intro-tag">Choti si tapri, bare sapne. Customer ka order lo, tawa garam karo aur Karachi ka sab se lajawab Anda Burger step-by-step banao.</p>
+          <div class="intro-points">
+            <span>Customer aaye aur order de</span>
+            <span>Bun, anda, tawa, toppings</span>
+            <span>Apne haathon se burger jodo</span>
+            <span>Serve karo, cash kamao</span>
+          </div>
+          <div class="intro-controls">
+            <div class="only-desktop"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Chalna <i></i> <b>Mouse</b> Look <i></i> <kbd>E</kbd> / Click Kaam <i></i> <b>Hold</b> Pakao</div>
+            <div class="only-touch"><b>Joystick</b> Chalna <i></i> <b>Drag</b> Look <i></i> <b>USE</b> Kaam <i></i> <b>Hold USE</b> Pakao</div>
+          </div>
+          <button id="startBtn" class="btn-primary" type="button"><span id="startBtnText">Shift Shuru Karo</span><em>&#9654;</em></button>
+          <div class="intro-foot">
+            <span id="bestCash">Best kamai: Rs 0</span>
+            <button id="resetBtn" class="link-btn hidden" type="button">Naya shop (reset)</button>
+          </div>
+        </div>
+        <div class="intro-credit">Low / Medium / High graphics &middot; Phone aur computer par chalta hai</div>
+      </div>
+
       <div id="hud" class="hidden">
+        <div id="worldUi"></div>
+
         <div class="hud-top-left">
-          <div class="hud-card">
-            <div class="eyebrow">PHASE 1 &middot; KARACHI</div>
-            <div id="locationName" class="location-name">Karachi</div>
-            <div class="meta-row">
-              <span id="clock">15:40</span><i></i><span id="weather">Clear</span><i></i><span id="temp">25&deg;C</span>
+          <div class="stats-card">
+            <div class="brand-row">
+              <span class="brand-dot"></span>
+              <span class="brand-name">ANDA BURGER POINT</span>
+              <span id="dayChip" class="chip">Day 1</span>
             </div>
-            <div id="prayerInfo" class="prayer-info">Next: Asr</div>
-          </div>
-          <div id="objective" class="objective">
-            <span class="objective-dot"></span>
-            <span id="objectiveText">Explore Karachi. Find the blue Home marker.</span>
+            <div class="stat-row">
+              <div class="stat main"><small>KAMAI</small><b id="cashText">Rs 0</b></div>
+              <div class="stat"><small>Aaj ka target</small><b id="servedText">0/5</b></div>
+              <div class="stat"><small>Rating</small><b id="ratingText">&#9733; 5.0</b></div>
+            </div>
+            <div class="level-row">
+              <span id="levelText">Level 1 &middot; Naya Tapri</span>
+              <span id="streakText">Streak 0</span>
+            </div>
           </div>
         </div>
 
-        <div class="minimap-wrap">
-          <canvas id="minimap" width="180" height="180"></canvas>
-          <div class="minimap-north">N</div>
+        <div id="ticket" class="ticket idle">
+          <div id="ticketEmpty" class="ticket-empty"><span class="ticket-dot"></span> Agli customer ka intezaar...</div>
+          <div id="ticketBody" class="ticket-body hidden">
+            <div class="ticket-top">
+              <span id="ticketNo" class="ticket-no">ORDER #1</span>
+              <span id="ticketCust" class="ticket-cust">Customer</span>
+              <span id="ticketPatience" class="ticket-patience">80s</span>
+            </div>
+            <div class="ticket-item">
+              <b id="ticketItem">Anda Burger</b>
+              <span id="ticketPrice">Rs 120</span>
+            </div>
+            <div class="ticket-urdu" id="ticketUrdu">انڈا برگر</div>
+            <div class="patience"><span id="patienceBar"></span></div>
+          </div>
         </div>
 
-        <div class="sound-wrap" id="soundWrap">
-          <button id="soundBtn" class="quality-btn" type="button" aria-label="Sound on or off" aria-pressed="true">
+        <div class="top-right">
+          <button id="soundBtn" class="round-btn" type="button" aria-label="Sound on or off" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 9.5h3.4L12 5.6v12.8L7.4 14.5H4z" />
               <path class="wave" d="M15.5 9a4.4 4.4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
             </svg>
           </button>
-        </div>
-
-        <div class="quality-wrap" id="qualityWrap">
-          <button id="qualityBtn" class="quality-btn" type="button" aria-label="Graphics quality" aria-expanded="false">
+          <button id="qualityBtn" class="round-btn" type="button" aria-label="Graphics quality" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="3.2" />
               <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9" />
@@ -79,71 +119,59 @@
           </div>
         </div>
 
-        <div id="toast" class="toast"></div>
+        <div id="reticle"><span></span></div>
 
-        <button id="actionBtn" class="action-ctx hidden" type="button">DRIVE</button>
-
-        <div id="subtitle" class="subtitle hidden" aria-live="polite">
-          <span id="subtitleName" class="subtitle-name"></span>
-          <span id="subtitleText" class="subtitle-text"></span>
-          <span id="subtitleUrdu" class="subtitle-urdu"></span>
-        </div>
-
-        <div id="drivePad" class="drive-pad" aria-label="Vehicle controls">
-          <div class="drive-steer">
-            <button id="steerLBtn" class="drive-btn steer-btn" type="button" aria-label="Steer left">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-              <span>LEFT</span>
-            </button>
-            <button id="steerRBtn" class="drive-btn steer-btn" type="button" aria-label="Steer right">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-              <span>RIGHT</span>
-            </button>
-          </div>
-          <div class="drive-pedals">
-            <button id="hornBtn" class="drive-btn horn-btn" type="button" aria-label="Horn">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" /></svg>
-              <span>HORN</span>
-            </button>
-            <div class="pedal-col">
-              <button id="brakeBtn" class="drive-btn brake-btn" type="button" aria-label="Brake or reverse">
-                <span>BRAKE</span>
-              </button>
-              <button id="gasBtn" class="drive-btn gas-btn" type="button" aria-label="Accelerate">
-                <span>GAS</span>
-              </button>
+        <div id="prompt" class="prompt hidden">
+          <div class="prompt-main">
+            <div id="promptKey" class="prompt-key">E</div>
+            <div class="prompt-text">
+              <b id="promptTitle">Bun uthao</b>
+              <span id="promptSub">Bun tray par E dabao</span>
             </div>
           </div>
+          <div id="meter" class="meter hidden">
+            <div class="meter-track">
+              <i class="meter-zone"></i>
+              <span id="meterFill" class="meter-fill"></span>
+            </div>
+            <div class="meter-labels"><span>Kacha</span><span>Perfect</span><span>Jal jayega</span></div>
+          </div>
         </div>
+
+        <div id="guide" class="guide hidden"></div>
+        <div id="toast" class="toast"></div>
 
         <div id="desktopHint" class="desktop-hint">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move / Drive
-          <span></span><kbd>Shift</kbd> Run / Boost
-          <span></span><kbd>Space</kbd> Jump
-          <span></span><kbd>F</kbd> Car / Door
-          <span></span><kbd>H</kbd> Horn
-          <span></span><b>Drag</b> Look
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Chalna
+          <span></span><b>Mouse</b> Look
+          <span></span><kbd>E</kbd> / Click Kaam
+          <span></span><b>Hold</b> Pakao
+          <span></span><kbd>M</kbd> Sound
         </div>
 
-        <div class="touch-ui" id="touchUi">
+        <div id="touchUi" class="touch-ui">
           <div id="joystick" class="joystick" aria-label="Movement joystick">
             <div class="joystick-ring"></div>
             <div id="joystickKnob" class="joystick-knob"></div>
           </div>
-          <div class="action-pad">
-            <button id="runBtn" class="action-btn run-btn" type="button" aria-label="Hold to run">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 6l5 6-5 6M12 6l5 6-5 6" />
-              </svg>
-              <span>RUN</span>
-            </button>
-            <button id="jumpBtn" class="action-btn jump-btn" type="button" aria-label="Jump">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 19V6M6 12l6-6 6 6" />
-              </svg>
-              <span>JUMP</span>
-            </button>
+          <div class="look-hint">Drag to look</div>
+          <button id="useBtn" class="use-btn" type="button"><span id="useBtnLabel">USE</span></button>
+        </div>
+      </div>
+
+      <div id="dayModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-kicker">SHIFT COMPLETE</div>
+          <h2 id="modalTitle">Day 1 Mukammal!</h2>
+          <p id="modalSub">Waah! Aaj ka tawa garam raha.</p>
+          <div class="modal-stats">
+            <div><small>Aaj ki kamai</small><b id="modalEarned">Rs 0</b></div>
+            <div><small>Customers</small><b id="modalServed">0</b></div>
+            <div><small>Rating</small><b id="modalRating">&#9733; 5.0</b></div>
+            <div><small>Best streak</small><b id="modalStreak">0</b></div>
           </div>
+          <div id="unlockLine" class="unlock-line"></div>
+          <button id="nextDayBtn" class="btn-primary" type="button"><span id="nextDayText">Agla Din Shuru Karo</span><em>&#9654;</em></button>
         </div>
       </div>
     </div>

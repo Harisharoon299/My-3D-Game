@@ -1,1505 +1,1276 @@
+// Karachi Anda Burger Point — first-person step-by-step street food cooking game.
 import * as THREE from 'three';
-import { Capacitor } from '@capacitor/core';
-import { StatusBar } from '@capacitor/status-bar';
 import './style.css';
-import { createTextures } from './textures.js';
-import { createMaterials } from './Builder.js';
-import { buildWorld } from './layout.js';
-import { createPlayer } from './Player.js';
-import { Minimap } from './Minimap.js';
-import { Streamer } from './Streamer.js';
-import { KarachiNpcs } from './Npcs.js';
-import { GameAudio } from './Audio.js';
-import { DayNight, formatClock } from './DayNight.js';
-import { VehicleSystem } from './Vehicles.js';
-import { buildInteriors } from './Interiors.js';
+import { createWorld, STATIONS } from './world.js';
+import { createCustomer, LOOK_PRESETS } from './Characters.js';
+import { AudioFx } from './Audio.js';
 
-const loadingEl = document.getElementById('loading');
-const loadingText = document.getElementById('loadingText');
-const hudEl = document.getElementById('hud');
-const locationEl = document.getElementById('locationName');
-const objectiveEl = document.getElementById('objective');
-const objectiveText = document.getElementById('objectiveText');
-const toastEl = document.getElementById('toast');
-const desktopHint = document.getElementById('desktopHint');
-const minimapCanvas = document.getElementById('minimap');
-const clockEl = document.getElementById('clock');
-const weatherEl = document.getElementById('weather');
-const tempEl = document.getElementById('temp');
-const prayerInfoEl = document.getElementById('prayerInfo');
-const actionBtn = document.getElementById('actionBtn');
-const soundBtn = document.getElementById('soundBtn');
-const subtitleEl = document.getElementById('subtitle');
-const subtitleNameEl = document.getElementById('subtitleName');
-const subtitleTextEl = document.getElementById('subtitleText');
-const subtitleUrduEl = document.getElementById('subtitleUrdu');
-// A person speaks (voice + subtitle) only when the player is this close, so
-// voices from far-away NPCs across the street never play.
-const VOICE_RANGE = 15;
-
-const params = new URLSearchParams(window.location.search);
-const coarsePointer =
-  (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-  (navigator.maxTouchPoints || 0) > 0 ||
-  'ontouchstart' in window;
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
 const forceTouch = params.get('touch');
-const isTouch = forceTouch === '1' ? true : forceTouch === '0' ? false : coarsePointer;
-const isHandset =
-  isTouch ||
-  Math.min(window.screen?.width || 1920, window.screen?.height || 1080) < 820 ||
-  /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-const deviceDpr = window.devicePixelRatio || 1;
+const isTouch = forceTouch === '1' || (forceTouch !== '0' && (('ontouchstart' in window) || navigator.maxTouchPoints > 0));
+const isPhone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+document.body.classList.toggle('touch', isTouch);
 
-// ---------------------------------------------------------------------------
-// Graphics quality tiers. Phones start on Medium so the game runs smoothly out
-// of the box; the player can pick Low (fastest) or High (best look) from the
-// gear button. The choice is saved on the device and applied without a reload.
-// ---------------------------------------------------------------------------
-const QUALITY_KEY = 'hdc-quality';
-const QUALITY_NAMES = ['low', 'medium', 'high'];
-function qualityTier(name) {
-  if (name === 'low') {
-    return {
-      name, label: 'Low',
-      maxDpr: Math.min(deviceDpr, 0.9), floorDpr: 0.6,
-      draw: 70, fogNear: 32, fogFar: 90, far: 280,
-      shadow: 0, shadowRefresh: 0, skyOct: 2, pbrMaps: false,
-      minimapEvery: 6, budget: 2, snapBudget: 32, aniso: 2, npc: 2,
-    };
-  }
-  if (name === 'high') {
-    return {
-      name, label: 'High',
-      maxDpr: isHandset ? Math.min(deviceDpr, 1.75) : Math.min(deviceDpr, 2),
-      floorDpr: isHandset ? 1.0 : 2,
-      draw: isHandset ? 130 : 760,
-      fogNear: isHandset ? 50 : 150, fogFar: isHandset ? 150 : 800,
-      far: isHandset ? 400 : 1800,
-      shadow: 2048, shadowRefresh: isHandset ? 3 : 1, skyOct: 4, pbrMaps: true,
-      minimapEvery: 2, budget: 3, snapBudget: 999, aniso: 8, npc: 5,
-    };
-  }
+// ------------------------------------------------------------------ constants
+const ITEMS = {
+  anda: { id: 'anda', name: 'Anda Burger', urdu: 'انڈا برگر', price: 120, eggs: 1, cheese: false, basePatience: 80 },
+  double: { id: 'double', name: 'Double Anda Burger', urdu: 'ڈبل انڈا برگر', price: 180, eggs: 2, cheese: false, basePatience: 86 },
+  cheese: { id: 'cheese', name: 'Cheese Anda Burger', urdu: 'چیز انڈا برگر', price: 220, eggs: 1, cheese: true, basePatience: 84 },
+};
+const STEP_ORDER = ['bun', 'toast', 'eggs', 'fry', 'toppings', 'assemble', 'pickup', 'serve'];
+const STEP_TITLE = {
+  bun: 'Bun uthao', toast: 'Bun toast karo', eggs: 'Anda uthao', fry: 'Anda fry karo',
+  toppings: 'Toppings dalo', assemble: 'Burger jodo', pickup: 'Parcel uthao', serve: 'Customer ko serve karo',
+};
+const STATION_TITLES = { bun: 'Bun Tray', egg: 'Egg Crate', tawa: 'Tawa', prep: 'Prep Board' };
+const HINTS = {
+  bun: 'Bun Tray (left) par dekho aur E / USE dabao.',
+  toast: 'Tawa par dekho, E / USE daba kar rakho, perfect zone par chhoro.',
+  eggs: 'Egg Crate par dekho aur E / USE dabao.',
+  fry: 'Tawa par dekho, E / USE daba kar rakho, perfect zone par chhoro.',
+  toppings: 'Prep Board par dekho aur topping dalo.',
+  assemble: 'Prep Board par dekho aur burger jodo.',
+  pickup: 'Prep Board se packed burger uthao.',
+  serve: 'Customer ki taraf dekho phir E / USE dabao.',
+};
+const TOPPING_LABELS = ['Pyaz dalo', 'Ketchup lagao', 'Chatni lagao', 'Masala chhidko', 'Cheese slice rakho'];
+const NEED = { bun: 'bun', toast: 'tawa', eggs: 'egg', fry: 'tawa', toppings: 'prep', assemble: 'prep', pickup: 'prep', serve: 'customer' };
+const SLOTS = [new THREE.Vector3(0, 0, -1.34), new THREE.Vector3(-0.95, 0, -2.1), new THREE.Vector3(0.95, 0, -2.2)];
+const TIERS = {
+  low: { label: 'Low', dprPhone: 0.7, dprDesktop: 0.85, shadow: 0, shadowEvery: 1, fogFar: 36, stars: 0.35, extraLights: false, detail: false, note: 'Sab se tez: koi shadow nahi, halki lighting.' },
+  medium: { label: 'Medium', dprPhone: 1.0, dprDesktop: 1.25, shadow: 1024, shadowEvery: 2, fogFar: 48, stars: 0.7, extraLights: false, detail: true, note: 'Santulit: 1024 shadow, aas-paas ki saari cheezen.' },
+  high: { label: 'High', dprPhone: 1.5, dprDesktop: 2.0, shadow: 2048, shadowEvery: 1, fogFar: 64, stars: 1, extraLights: true, detail: true, note: 'Behtareen look: 2048 shadow, extra lights, poori tafseel.' },
+};
+const SAVE_KEY = 'anda-burger-shop-v1';
+const QUALITY_KEY = 'anda-burger-quality';
+const PERSIST_KEYS = ['day', 'cash', 'bestCash', 'servedToday', 'target', 'orderCount', 'ratingSum', 'ratingCount', 'streak', 'bestStreak', 'earnedToday', 'servedTotal', 'perfectTotal'];
+
+function defaults() {
+  return { day: 1, cash: 0, bestCash: 0, servedToday: 0, target: 5, orderCount: 0, ratingSum: 0, ratingCount: 0, streak: 0, bestStreak: 0, earnedToday: 0, servedTotal: 0, perfectTotal: 0 };
+}
+function loadSave() {
+  if (params.get('fresh') === '1') return null;
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d || typeof d !== 'object') return null;
+    const out = {};
+    for (const k of PERSIST_KEYS) {
+      if (typeof d[k] === 'number' && Number.isFinite(d[k]) && d[k] >= 0) out[k] = d[k];
+    }
+    return Object.keys(out).length ? out : null;
+  } catch (e) { return null; }
+}
+function saveGame() {
+  try {
+    const out = {};
+    for (const k of PERSIST_KEYS) out[k] = state[k];
+    localStorage.setItem(SAVE_KEY, JSON.stringify(out));
+  } catch (e) { /* storage can be blocked in private mode */ }
+}
+function rs(n) { return 'Rs ' + Math.round(n).toLocaleString('en-US'); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function dayTitle(day) { return day >= 4 ? 'Karachi Famous' : day >= 2 ? 'Chalta Dhaba' : 'Naya Tapri'; }
+function dayLevel(day) { return day >= 4 ? 3 : day >= 2 ? 2 : 1; }
+function formatRating() {
+  const s = state.ratingCount ? state.ratingSum / state.ratingCount : 5;
+  return s.toFixed(1);
+}
+
+// ------------------------------------------------------------------ runtime state
+const state = Object.assign(defaults(), loadSave() || {});
+const initialSave = loadSave();
+if (state.servedToday >= state.target) {
+  state.day += 1; state.servedToday = 0; state.earnedToday = 0; state.target = Math.min(8, 5 + state.day - 1);
+}
+state.target = clamp(state.target, 5, 8);
+state.day = Math.max(1, Math.round(state.day));
+state.phase = 'boot';
+state.modalOpen = false;
+state.started = false;
+state.dayEnding = false;
+state.dayEndTimer = 0;
+state.firstOrderOfDay = true;
+state.nextSpawn = 1.0;
+state.order = null;
+state.step = 0;
+state.orderSerial = 0;
+state.customerSerial = 0;
+state.time = 0;
+state.shiftTime = 0;
+state.introT = 1;
+state.yaw = 0;
+state.pitch = -0.2;
+state.aim = null;
+state.holding = false;
+state.cook = null;
+state.bestStreakToday = 0;
+let lastHintAt = -10;
+
+const audio = new AudioFx();
+let world = null;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x3a2a3c, 14, 48);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.05, 180);
+camera.rotation.order = 'YXZ';
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: !isPhone, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+const raycaster = new THREE.Raycaster();
+const NDC0 = new THREE.Vector2(0, 0);
+const _v = new THREE.Vector3();
+const tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
+const tmpQ = new THREE.Quaternion();
+const introStart = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
+const player = { x: 0, z: 1.6, vx: 0, vz: 0, bob: 0 };
+const keys = Object.create(null);
+const joy = { x: 0, y: 0, active: false, id: null };
+let dragLook = { id: null, x: 0, y: 0, moved: 0, mouse: false };
+
+// DOM refs
+const introEl = $('intro'), hud = $('hud'), worldUi = $('worldUi'), ticket = $('ticket'), ticketEmpty = $('ticketEmpty'), ticketBody = $('ticketBody');
+const ticketNo = $('ticketNo'), ticketCust = $('ticketCust'), ticketPatience = $('ticketPatience'), ticketItem = $('ticketItem'), ticketPrice = $('ticketPrice'), ticketUrdu = $('ticketUrdu'), patienceBar = $('patienceBar');
+const guide = $('guide'), prompt = $('prompt'), promptKey = $('promptKey'), promptTitle = $('promptTitle'), promptSub = $('promptSub'), meter = $('meter'), meterFill = $('meterFill'), reticle = $('reticle');
+const toast = $('toast'), dayModal = $('dayModal'), qualityPanel = $('qualityPanel'), qualityNote = $('qualityNote');
+const useBtn = $('useBtn'), useBtnLabel = $('useBtnLabel'), joystick = $('joystick'), joystickKnob = $('joystickKnob');
+const cashText = $('cashText'), dayChip = $('dayChip'), servedText = $('servedText'), ratingText = $('ratingText'), levelText = $('levelText'), streakText = $('streakText');
+const startBtnText = $('startBtnText'), resetBtn = $('resetBtn'), bestCashEl = $('bestCash');
+
+// ------------------------------------------------------------------ customers + static people
+const customers = [];
+const queue = [];
+let chaiWala = null, chaiCustomer = null;
+
+function lerpAngle(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return a + d * t;
+}
+
+function pickItem(force) {
+  if (force && ITEMS[force]) return ITEMS[force];
+  const r = Math.random();
+  if (state.day >= 3 && r < 0.26) return ITEMS.cheese;
+  if (state.day >= 2 && r < 0.58) return ITEMS.double;
+  return ITEMS.anda;
+}
+
+function pickPreset() {
+  // Prefer a look that is not already at the counter.
+  const used = new Set(customers.map((c) => c.preset.name));
+  const free = LOOK_PRESETS.filter((l) => !used.has(l.name));
+  const pool = free.length ? free : LOOK_PRESETS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function setBubble(c, mode, main = '', sub = '') {
+  c.bubbleMode = mode;
+  if (mode === 'none') { c.bubbleEl.style.display = 'none'; return; }
+  c.bubbleEl.className = 'cust-bubble' + (mode === 'queue' ? ' queue' : mode === 'happy' ? ' happy' : mode === 'angry' ? ' angry' : '');
+  c.bubbleEl.innerHTML = main + (sub ? `<small>${sub}</small>` : '');
+  c.bubbleEl.style.display = 'block';
+}
+
+function spawnCustomer(forceItem = null, forcePreset = null, ignoreDayOneRule = false) {
+  const preset = forcePreset || pickPreset();
+  const ch = createCustomer(preset);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  ch.group.position.set(side * 5.8, 0, -3.85);
+  scene.add(ch.group);
+  const el = document.createElement('div');
+  el.className = 'cust-bubble'; el.style.display = 'none';
+  worldUi.appendChild(el);
+  ch.parts.hit.userData.customerHit = true;
+  const c = {
+    id: ++state.customerSerial, preset, name: preset.name, ch, group: ch.group, hit: ch.parts.hit, bubbleEl: el,
+    state: 'toQueue', slot: -1, target: SLOTS[0].clone(), speed: 2.05 + Math.random() * 0.22,
+    itemChoice: null, bubbleMode: 'none', bubbleTimer: 0, talkT: 0, cheer: 0, moving: false, bubbleHidden: false,
+  };
+  c.itemChoice = (!ignoreDayOneRule && state.firstOrderOfDay) ? ITEMS.anda : pickItem(forceItem);
+  if (!ignoreDayOneRule && state.firstOrderOfDay) state.firstOrderOfDay = false;
+  if (forceItem && ITEMS[forceItem]) c.itemChoice = ITEMS[forceItem];
+  ch.parts.hit.userData.customer = c;
+  customers.push(c);
+  queue.push(c);
+  assignSlots();
+  setBubble(c, 'none');
+  return c;
+}
+
+function assignSlots() {
+  queue.forEach((c, i) => {
+    c.slot = i;
+    c.target.copy(SLOTS[Math.min(i, 2)]);
+    if (c.state === 'leaving' || c.state === 'ordering') return;
+    c.state = 'toQueue';
+    if (i === 0) setBubble(c, 'queue', 'Mera number?');
+    else if (i === 1) setBubble(c, 'queue', 'Line me hoon...');
+    else setBubble(c, 'none');
+  });
+}
+
+function exitFor(c) {
+  const side = c.group.position.x < 0 ? -1 : 1;
+  return new THREE.Vector3(side * 7.4, 0, -3.75);
+}
+
+function removeCustomer(index) {
+  const c = customers[index];
+  scene.remove(c.group);
+  if (c.bubbleEl) c.bubbleEl.remove();
+  customers.splice(index, 1);
+}
+
+function resetCookState(item) {
   return {
-    name: 'medium', label: 'Medium',
-    maxDpr: isHandset ? Math.min(deviceDpr, 1.2) : Math.min(deviceDpr, 1.5),
-    floorDpr: isHandset ? 0.7 : 1,
-    draw: isHandset ? 96 : 220,
-    fogNear: isHandset ? 38 : 90, fogFar: isHandset ? 108 : 280,
-    far: isHandset ? 300 : 600,
-    shadow: 1024, shadowRefresh: 4, skyOct: 2, pbrMaps: !isHandset,
-    minimapEvery: 6, budget: 2, snapBudget: 42, aniso: 2, npc: 3,
+    bunTaken: false,
+    toast: { p: 0, state: 'idle', perfect: false, started: false },
+    eggsTaken: 0, eggsRequired: item ? item.eggs : 1,
+    fry: { p: 0, state: 'idle', perfect: false, started: false },
+    toppingIdx: 0, assemble: 0, wrapped: false, parcelPicked: false, holdLock: false,
   };
 }
-function trafficCountFor(name) {
-  return name === 'low' ? 1 : name === 'medium' ? 2 : 4;
+
+function startOrder(c) {
+  if (state.order || queue[0] !== c) return;
+  const item = c.itemChoice || pickItem();
+  c.orderItem = item;
+  state.orderCount++;
+  const patience = Math.max(48, item.basePatience - (state.day - 1) * 4);
+  state.order = { customer: c, item, number: state.orderCount, patience, maxPatience: patience };
+  state.step = 0;
+  state.holdLock = false;
+  state.holding = false;
+  state.cook = resetCookState(item);
+  world.resetAll();
+  world.held.show(null);
+  audio.sizzle(false);
+  c.state = 'ordering'; c.talkT = 1.7; c.bubbleHidden = false;
+  setBubble(c, 'order', `${c.name}: Ek ${item.name} bana do!`, item.urdu);
+  audio.orderBell();
+  ticket.classList.remove('idle', 'hurry');
+  ticketEmpty.classList.add('hidden'); ticketBody.classList.remove('hidden');
+  ticketNo.textContent = 'ORDER #' + state.order.number;
+  ticketCust.textContent = c.name;
+  ticketItem.textContent = item.name;
+  ticketPrice.textContent = rs(item.price);
+  ticketUrdu.textContent = item.urdu;
+  patienceBar.style.width = '100%';
+  ticketPatience.textContent = Math.ceil(patience) + 's';
+  guide.classList.remove('hidden');
+  updateGuide();
+  updateStats();
+  showToast(`${c.name} ka order: ${item.name} — ${rs(item.price)}`, 'info', 2200);
+  updatePrompt(true);
 }
-function initialQuality() {
-  const fromUrl = (params.get('quality') || '').toLowerCase();
-  if (QUALITY_NAMES.includes(fromUrl)) return fromUrl;
-  if (params.get('hq') === '1') return 'high';
-  if (params.get('hq') === '0') return 'medium';
-  try {
-    const saved = localStorage.getItem(QUALITY_KEY);
-    if (QUALITY_NAMES.includes(saved)) return saved;
-  } catch { /* storage can be blocked in private mode */ }
-  return isHandset ? 'medium' : 'high';
-}
-let quality = qualityTier(initialQuality());
-// A tier chosen from the URL or the gear panel is locked. Otherwise the game
-// steps the tier down by itself if the device cannot keep up (see frame loop).
-let manualQuality =
-  QUALITY_NAMES.includes((params.get('quality') || '').toLowerCase()) || params.get('hq') === '1' || params.get('hq') === '0';
-let autoStepNote = '';
 
-if (isTouch) document.body.classList.add('touch');
-
-const WALK_SPEED = 3.25;
-const RUN_SPEED = 6.7;
-const PLAYER_RADIUS = 0.42;
-const WORLD_BOUNDS = { minX: -128, maxX: 182, minZ: -242, maxZ: 238 };
-
-const damp = THREE.MathUtils.damp;
-const clamp = THREE.MathUtils.clamp;
-
-function nextFrame() {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+function updateTicketIdle() {
+  ticket.classList.add('idle'); ticket.classList.remove('hurry');
+  ticketEmpty.classList.remove('hidden'); ticketBody.classList.add('hidden');
+  guide.classList.add('hidden');
 }
 
-async function init() {
-  await nextFrame();
-  if (Capacitor.isNativePlatform()) {
-    try {
-      await StatusBar.hide();
-    } catch {
-      /* the status bar plugin is optional on the web */
-    }
+function addRating(n) {
+  state.ratingSum += n; state.ratingCount++;
+}
+
+function serveCustomer(c) {
+  const o = state.order;
+  if (!o || o.customer !== c) return false;
+  const ratio = clamp(o.patience / o.maxPatience, 0, 1);
+  const perfects = (state.cook.toast.perfect ? 1 : 0) + (state.cook.fry.perfect ? 1 : 0);
+  const rating = clamp(3 + Math.round(ratio * 1.35 + perfects * 0.33), 1, 5);
+  let tip = 0;
+  if (ratio > 0.12) tip = Math.round(o.item.price * (0.08 + 0.17 * ratio) + perfects * 8);
+  state.streak++;
+  state.bestStreak = Math.max(state.bestStreak, state.streak);
+  let bonus = 0;
+  if (state.streak % 3 === 0) bonus = 20;
+  const total = o.item.price + tip + bonus;
+  state.cash += total; state.earnedToday += total;
+  state.servedToday++; state.servedTotal++; state.perfectTotal += perfects;
+  state.bestCash = Math.max(state.bestCash, state.cash);
+  addRating(rating);
+  const ref = _v.copy(c.group.position).add(new THREE.Vector3(0, 2.05 * c.preset.height, 0));
+
+  world.setParcelOnBoard(false);
+  world.held.show(null);
+  state.order = null; state.step = 0; state.holding = false; state.cook = resetCookState(null);
+  world.resetAll(); audio.sizzle(false);
+  c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.9; c.cheer = 1;
+  c.bubbleTimer = 2.1; c.talkT = 0;
+  setBubble(c, 'happy', 'Shukriya bhai! Zabardast burger!', 'بہت مزیدار!');
+  queue.shift();
+  assignSlots();
+  if (state.nextSpawn < 1.6) state.nextSpawn = 1.6 + Math.random() * 0.8;
+  if (state.servedToday >= state.target && queue.length === 0) {
+    state.dayEnding = true; state.dayEndTimer = 1.5;
   }
+  updateTicketIdle();
+  updateStats();
+  saveGame();
+  audio.cash(); audio.happy();
+  floatCash(ref, `+${rs(total)}`, [tip ? `Tip ${rs(tip)}` : '', bonus ? `Streak bonus ${rs(bonus)}` : '', `${'★'.repeat(rating)}`].filter(Boolean).join('  '));
+  showToast(`${c.name} khush! +${rs(total)}${tip ? ` (tip ${rs(tip)})` : ''} ${'★'.repeat(rating)}`, 'good', 2600);
+  return true;
+}
 
-  const canvas = document.getElementById('game');
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      // no MSAA on phones: big fill-rate saving, the lower pixel ratio hides it
-      antialias: !isHandset,
-      powerPreference: 'high-performance',
-      stencil: false,
+function expireOrder(c) {
+  const o = state.order;
+  if (!o || o.customer !== c) return;
+  state.order = null; state.step = 0; state.holding = false; state.cook = resetCookState(null);
+  world.resetAll(); world.held.show(null); audio.sizzle(false);
+  state.streak = 0;
+  addRating(1);
+  c.state = 'leaving'; c.target.copy(exitFor(c)); c.speed = 1.85; c.bubbleTimer = 2.2; c.talkT = 0;
+  setBubble(c, 'angry', 'Bohat der kar di! Main ja raha hoon.', 'بہت دیر کر دی!');
+  queue.shift();
+  assignSlots();
+  if (state.nextSpawn < 1.8) state.nextSpawn = 1.8 + Math.random() * 0.8;
+  updateTicketIdle();
+  updateStats();
+  saveGame();
+  audio.fail();
+  showToast(`${c.name} naraz ho gaya! Order late ho gaya.`, 'bad', 2600);
+}
+
+function floatCash(worldPos, main, sub) {
+  _v.copy(worldPos).project(camera);
+  if (_v.z > 1) return;
+  const el = document.createElement('div');
+  el.className = 'float-cash';
+  el.innerHTML = main + (sub ? `<small>${sub}</small>` : '');
+  el.style.left = ((_v.x * 0.5 + 0.5) * window.innerWidth).toFixed(0) + 'px';
+  el.style.top = ((-_v.y * 0.5 + 0.5) * window.innerHeight - 40).toFixed(0) + 'px';
+  worldUi.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+
+function updateCustomers(dt) {
+  for (let i = customers.length - 1; i >= 0; i--) {
+    const c = customers[i];
+    if (c.state === 'leaving') {
+      c.cheer = Math.max(0, c.cheer - dt * 0.55);
+      if (c.bubbleMode === 'happy' || c.bubbleMode === 'angry') {
+        c.bubbleTimer -= dt;
+        if (c.bubbleTimer <= 0) setBubble(c, 'none');
+      }
+    } else if (c.state === 'ordering') {
+      if (c.talkT > 0) c.talkT = Math.max(0, c.talkT - dt);
+    }
+    if (c.state === 'toQueue' || c.state === 'leaving') {
+      const dx = c.target.x - c.group.position.x, dz = c.target.z - c.group.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.06) {
+        c.moving = false;
+        if (c.state === 'toQueue') {
+          c.state = 'atQueue';
+          if (queue[0] === c && !state.order) {
+            startOrder(c);
+          } else if (c.slot >= 1) {
+            setBubble(c, 'queue', c.slot === 1 ? 'Mera number?' : 'Line me hoon...');
+          }
+        } else {
+          removeCustomer(i);
+          continue;
+        }
+      } else {
+        const step = Math.min(d, c.speed * dt);
+        c.group.position.x += (dx / d) * step;
+        c.group.position.z += (dz / d) * step;
+        c.group.rotation.y = lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+        c.moving = true;
+      }
+    } else {
+      c.moving = false;
+    }
+    if (c.state === 'atQueue' || c.state === 'ordering') {
+      const face = c.slot === 0 ? 0 : (c.slot === 1 ? 0.2 : -0.2);
+      c.group.rotation.y = lerpAngle(c.group.rotation.y, face, Math.min(1, dt * 7));
+    }
+    const talk = (c.state === 'ordering' && c.talkT > 0) || (c.state === 'atQueue' && c.slot === 0 && c.talkT > 0);
+    c.ch.animate(dt, {
+      moving: c.moving, speed: c.speed / 1.6, talk,
+      cheer: c.cheer, angry: c.state === 'leaving' && c.bubbleMode === 'angry' && c.bubbleTimer > 0,
     });
-  } catch (err) {
-    loadingText.textContent = 'This device or browser could not start WebGL.';
-    throw err;
   }
+}
 
-  let renderScale = quality.maxDpr;
-  renderer.setPixelRatio(renderScale);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  renderer.shadowMap.enabled = quality.shadow > 0;
-  renderer.shadowMap.type = isHandset ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-  // On lighter tiers the shadow map is refreshed every few frames instead of every frame.
-  renderer.shadowMap.autoUpdate = quality.shadowRefresh <= 1;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xc8d3dc, quality.fogNear, quality.fogFar);
-  scene.environmentIntensity = 0.5;
-
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, quality.far);
-
-  // Bright afternoon sky with drifting procedural clouds and a warm sun halo.
-  const timeUniform = { value: 0 };
-  const sunDirection = new THREE.Vector3(-42, 64, 36).normalize();
-  const skyGeo = new THREE.SphereGeometry(1000, 32, 18);
-  const skyMat = new THREE.ShaderMaterial({
-    uniforms: {
-      topColor: { value: new THREE.Color(0x2362b8) },
-      horizonColor: { value: new THREE.Color(0xb7cee2) },
-      groundColor: { value: new THREE.Color(0xb7a78f) },
-      sunColor: { value: new THREE.Color(0xfff2cf) },
-      sunDirection: { value: sunDirection },
-      uStars: { value: 0 },
-      uDay: { value: 1 },
-      uTime: timeUniform,
-    },
-    defines: { SKY_OCTAVES: quality.skyOct },
-    vertexShader: `
-      varying vec3 vWorldPosition;
-      void main() {
-        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-        vWorldPosition = worldPosition.xyz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 topColor;
-      uniform vec3 horizonColor;
-      uniform vec3 groundColor;
-      uniform vec3 sunColor;
-      uniform vec3 sunDirection;
-      uniform float uTime;
-      uniform float uStars;
-      uniform float uDay;
-      varying vec3 vWorldPosition;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-        for (int i = 0; i < SKY_OCTAVES; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
-        return v;
-      }
-      void main() {
-        vec3 dir = normalize(vWorldPosition - cameraPosition);
-        float h = max(dir.y, 0.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.55));
-        col = mix(col, groundColor, smoothstep(0.0, -0.08, dir.y));
-        float sd = max(dot(dir, normalize(sunDirection)), 0.0);
-        col += sunColor * (pow(sd, 900.0) * 2.4 + pow(sd, 24.0) * 0.16);
-        vec2 uv = dir.xz / (h + 0.16) * 0.72 + vec2(uTime * 0.004, uTime * 0.0015);
-        float f = fbm(uv * 1.3);
-        float detail = fbm(uv * 3.4 + 11.0);
-        float cloud = smoothstep(0.53, 0.76, f + detail * 0.2);
-        cloud *= smoothstep(0.015, 0.16, dir.y) * (1.0 - smoothstep(0.7, 0.98, h) * 0.4);
-        vec3 cloudCol = mix(vec3(0.66, 0.72, 0.80), vec3(1.08, 1.05, 1.0), smoothstep(0.2, 0.9, f));
-        cloudCol *= mix(0.16, 1.0, uDay);
-        col = mix(col, cloudCol, cloud * 0.88);
-        // stars on a clear night
-        vec2 sp = floor(dir.xz / (abs(dir.y) + 0.35) * 110.0);
-        float star = step(0.9965, hash(sp + 7.3)) * smoothstep(0.02, 0.22, dir.y);
-        col += vec3(0.85, 0.9, 1.0) * star * uStars * (1.0 - cloud * 0.85) * 1.4;
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
-  const sky = new THREE.Mesh(skyGeo, skyMat);
-  sky.renderOrder = -10;
-  sky.frustumCulled = false;
-  sky.name = 'sky';
-  // keep the sky sphere just inside the camera far plane on every tier
-  sky.scale.setScalar(Math.min(1, (quality.far * 0.8) / 1000));
-  scene.add(sky);
-
-  // Bake the sky and ground into an environment map so glass, paint and metal reflect the real sky.
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(skyGeo, skyMat.clone()));
-    const envGround = new THREE.Mesh(
-      new THREE.CircleGeometry(900, 24),
-      new THREE.MeshBasicMaterial({ color: 0x8b7b66 })
-    );
-    envGround.rotation.x = -Math.PI / 2;
-    envGround.position.y = -6;
-    envScene.add(envGround);
-    const envRT = pmrem.fromScene(envScene, 0.035, 1, 1500);
-    scene.environment = envRT.texture;
-    pmrem.dispose();
-    envGround.geometry.dispose();
-    envGround.material.dispose();
-  } catch (err) {
-    console.warn('[env] reflection map failed', err);
-  }
-
-  // Natural lighting: warm sun with a tight shadow frustum and a cool sky fill.
-  const hemi = new THREE.HemisphereLight(0xcfe1ff, 0xa48d70, 0.55);
-  scene.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xfff0d8, 3.25);
-  sun.castShadow = quality.shadow > 0;
-  const shadowSize = Math.max(512, quality.shadow || 512);
-  const shadowHigh = quality.shadow >= 2048;
-  const shadowRange = shadowHigh ? (isHandset ? 40 : 48) : 34;
-  sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.camera.left = -shadowRange;
-  sun.shadow.camera.right = shadowRange;
-  sun.shadow.camera.top = shadowRange;
-  sun.shadow.camera.bottom = -shadowRange;
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = shadowHigh ? (isHandset ? 150 : 190) : 130;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = shadowHigh ? 2.4 : 1.6;
-  scene.add(sun);
-  scene.add(sun.target);
-  const sunOffset = new THREE.Vector3(-42, 64, 36);
-
-  // Soft warm glow that stands in for the street lamps around the player at night.
-  const streetGlow = new THREE.PointLight(0xffd7a0, 0, 32, 1.7);
-  streetGlow.position.set(0, 6, 0);
-  scene.add(streetGlow);
-
-  loadingText.textContent = 'Loading Karachi street textures and 3D models...';
-  await nextFrame();
-
-  const textures = await createTextures(renderer.capabilities.getMaxAnisotropy(), quality.aniso);
-  const materials = createMaterials(textures);
-  timeUniform.value = 0;
-
-  // Day/night cycle, weather and prayer times for Karachi (?t=18.5 starts at 18:30)
-  const urlT = parseFloat(params.get('t'));
-  const dayNight = new DayNight({
-    skyMat, sun, hemi, scene, renderer, sky, materials,
-    startHour: Number.isFinite(urlT) ? urlT : 15 + 40 / 60,
-    timeScale: params.get('fast') === '1' ? 1 / 6 : 1 / 60,
-  });
-
-  // GTA-style streaming: only cells near the player are built and drawn.
-  const streamer = new Streamer({
-    loadRadius: quality.draw,
-    unloadRadius: quality.draw + 36,
-    budget: quality.budget,
-    snapBudget: quality.snapBudget,
-  });
-
-  loadingText.textContent = 'Building Karachi streets, landmarks and people...';
-  await nextFrame();
-  const [world, player] = await Promise.all([
-    buildWorld(scene, textures, materials, timeUniform, streamer),
-    createPlayer(scene),
-  ]);
-  const minimap = new Minimap(minimapCanvas, world.mapData);
-
-  // Recoloured clothes / skin / hair versions of the player texture atlas, so
-  // the NPCs still use the player's own character model but nobody looks the
-  // same: different kameez, trousers, skin tones, kids, ladies and elders.
-  loadingText.textContent = 'Dressing the people of Karachi...';
-  await nextFrame();
-  const lookLoader = new THREE.TextureLoader();
-  const lookBase = `${import.meta.env.BASE_URL}models/npc_look_`;
-  const looks = (await Promise.all(
-    Array.from({ length: 14 }, (_, i) => lookLoader.loadAsync(`${lookBase}${i}.jpg`).catch(() => null))
-  )).filter(Boolean);
-  for (const t of looks) {
-    t.flipY = false;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(4, quality.aniso);
-    t.needsUpdate = true;
-  }
-  // NPCs clone the player's own character model (same body, walk cycle and idle pose)
-  const npcs = new KarachiNpcs(scene, {
-    source: player.source,
-    animations: player.animations,
-    standPose: player.standPose,
-    looks,
-  });
-  npcs.setMaxActive(quality.npc);
-
-  // Sound (synthesised city, car, walk and weather sounds + device voices)
-  const audio = new GameAudio();
-  // Every spoken line also appears as a text bar at the bottom of the screen,
-  // with the speaker's name, so the talk is readable even when sound is off.
-  let subtitleTimer = 0;
-  function showSubtitle(name, line, extra = 0) {
-    if (!subtitleEl) return;
-    subtitleNameEl.textContent = name || '';
-    subtitleTextEl.textContent = line.ro || line.ur || '';
-    if (subtitleUrduEl) subtitleUrduEl.textContent = line.ur && line.ro ? line.ur : '';
-    subtitleEl.classList.remove('hidden');
-    const len = (line.ro || line.ur || '').length;
-    const ms = Math.max(3800, len * 95 + 2100 + extra);
-    subtitleTimer = ms;
-  }
-  npcs.onSpeak = (line, x, z, seed, voice) => {
-    const dist = Math.hypot(x - state.pos.x, z - state.pos.z);
-    if (dist > VOICE_RANGE) return;
-    const spoke = dayNight.events.length ? false : audio.speakNpc(line, dist, seed, voice || {});
-    // The text always comes with the voice (or while muted).
-    if (spoke !== false || audio.muted) showSubtitle(voice?.name || '', line);
-  };
-
-  // Enterable home and Jamia Masjid prayer hall
-  const interiors = buildInteriors(scene, materials, streamer, world.colliders);
-
-  // Traffic and drivable parked cars / rickshaws / bikes
-  const vehicles = new VehicleSystem({
-    scene,
-    models: world.models,
-    roads: world.mapData.roads,
-    colliders: world.colliders,
-    audio,
-    parked: world.mapData.vehicles,
-  });
-
-  loadingText.textContent = 'Opening the streets of Karachi...';
-  await nextFrame();
-
-  // ---------------------------------------------------------------------------
-  // State + input
-  // ---------------------------------------------------------------------------
-  const state = {
-    pos: new THREE.Vector3(29.7, 0, -44.5),
-    y: 0,
-    vy: 0,
-    grounded: true,
-    facing: Math.PI,
-    speed: 0,
-    running: false,
-    yaw: 0.3,
-    pitch: 0.2,
-    camDist: 4.6,
-    baseFov: 50,
-  };
-  const camTarget = new THREE.Vector3(state.pos.x, 1.48, state.pos.z);
-  const CAM_BASE = 4.6;
-  streamer.update(state.pos.x, state.pos.z, 0, true);
-
-  // Start audio on the first tap, click or key press; sound button toggles mute
-  const unlockAudio = () => audio.unlock();
-  window.addEventListener('pointerdown', unlockAudio, { passive: true });
-  window.addEventListener('touchstart', unlockAudio, { passive: true });
-  window.addEventListener('keydown', unlockAudio);
-  soundBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    audio.unlock();
-    const muted = audio.setMuted(!audio.muted);
-    soundBtn.classList.toggle('muted', muted);
-    soundBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
-    showToast(muted ? 'Sound off' : 'Sound on', 1.4);
-  });
-  soundBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-
-  const keys = new Set();
-  const input = { jx: 0, jy: 0, runTouch: false, gas: false, brake: false, steerL: false, steerR: false };
-  let jumpQueued = false;
-  let actionQueued = false;
-  let hornQueued = false;
-  let stepAcc = 0;
-  let lookId = null;
-  let lastLookX = 0;
-  let lastLookY = 0;
-
-  const MOVE_KEYS = new Set([
-    'KeyW', 'KeyA', 'KeyS', 'KeyD',
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'ShiftLeft', 'ShiftRight', 'Space', 'KeyF', 'KeyH', 'KeyM',
-  ]);
-
-  window.addEventListener('keydown', (e) => {
-    if (!MOVE_KEYS.has(e.code)) return;
-    e.preventDefault();
-    if (e.code === 'Space') {
-      if (!e.repeat) jumpQueued = true;
+function updateBubbles() {
+  if (state.phase !== 'playing') return;
+  const w = window.innerWidth, h = window.innerHeight;
+  for (const c of customers) {
+    if (c.bubbleMode === 'none') { c.bubbleEl.style.display = 'none'; continue; }
+    _v.set(c.group.position.x, c.group.position.y + 1.98 * c.preset.height + (c.preset.kind === 'kid' ? 0.06 : 0), c.group.position.z).project(camera);
+    if (_v.z > 1 || _v.z < -1 || _v.x < -1.25 || _v.x > 1.25 || _v.y > 1.45 || _v.y < -1.3) {
+      c.bubbleEl.style.display = 'none'; continue;
     }
-    if (e.code === 'KeyF' && !e.repeat) actionQueued = true;
-    if (e.code === 'KeyH' && !e.repeat) hornQueued = true;
-    if (e.code === 'KeyM' && !e.repeat) soundBtn.click();
-    keys.add(e.code);
+    c.bubbleEl.style.display = 'block';
+    c.bubbleEl.style.transform = `translate(${((_v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-_v.y * 0.5 + 0.5) * h).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+
+function spawnTick(dt) {
+  if (state.modalOpen || state.dayEnding) return;
+  if (state.servedToday + queue.length >= state.target) return;
+  if (queue.length >= 3) return;
+  state.nextSpawn -= dt;
+  if (state.nextSpawn <= 0) {
+    if (customers.filter((c) => c.state !== 'leaving').length < 3) {
+      spawnCustomer();
+      state.nextSpawn = Math.max(2.3, 5.6 - (state.day - 1) * 0.45) + Math.random() * 1.5;
+    } else {
+      state.nextSpawn = 0.5;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ day flow
+function openDaySummary() {
+  state.modalOpen = true;
+  state.holding = false; audio.sizzle(false);
+  for (const k of Object.keys(keys)) keys[k] = false;
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
+  $('modalTitle').textContent = `Day ${state.day} Mukammal!`;
+  $('modalSub').textContent = state.earnedToday >= 600 ? 'Waah! Aaj tawa garam raha aur cash bhi acha bana.' : 'Shabash! Kal aur tez rush aayega.';
+  $('modalEarned').textContent = rs(state.earnedToday);
+  $('modalServed').textContent = String(state.target);
+  $('modalRating').textContent = '★ ' + formatRating();
+  $('modalStreak').textContent = String(state.bestStreak);
+  const next = state.day + 1;
+  let unlock = '';
+  if (next === 2) unlock = 'Naya menu unlock: Double Anda Burger (Rs 180) — kal se customer order karenge!';
+  else if (next === 3) unlock = 'Naya menu unlock: Cheese Anda Burger (Rs 220) — cheese slice topping bhi dalni hogi!';
+  else unlock = `Kal se mazeed customers aur tez rush. Aap ka level: ${dayLevel(next)} (${dayTitle(next)}).`;
+  $('unlockLine').textContent = unlock;
+  $('nextDayText').textContent = `Day ${next} Shuru Karo`;
+  dayModal.classList.remove('hidden');
+  updatePrompt(true);
+  audio.day();
+  saveGame();
+}
+
+function nextDay() {
+  if (!state.modalOpen) return;
+  dayModal.classList.add('hidden');
+  state.modalOpen = false;
+  state.day += 1;
+  state.servedToday = 0;
+  state.earnedToday = 0;
+  state.target = Math.min(8, 5 + state.day - 1);
+  state.dayEnding = false;
+  state.firstOrderOfDay = true;
+  state.nextSpawn = 0.9;
+  state.bestStreakToday = 0;
+  updateTicketIdle();
+  updateStats();
+  updatePrompt(true);
+  saveGame();
+  audio.click();
+  const unlock = state.day === 2 ? 'Double Anda Burger unlock! (Rs 180)' : state.day === 3 ? 'Cheese Anda Burger unlock! (Rs 220)' : `Day ${state.day} shuru — ${dayTitle(state.day)}!`;
+  showToast(unlock, 'info', 2800);
+}
+
+// ------------------------------------------------------------------ guide + prompt
+function buildGuideDom() {
+  guide.innerHTML = STEP_ORDER.map((id, i) => `<div class="step-pill" data-step="${id}"><i>${i + 1}</i><span>${id}</span></div>`).join('');
+}
+
+function stepLabels() {
+  const c = state.cook, cheese = state.order && state.order.item.cheese ? 1 : 0;
+  return {
+    bun: 'Bun', toast: 'Toast', eggs: `Anda ${c.eggsTaken}/${c.eggsRequired}`, fry: 'Fry',
+    toppings: `Toppings ${c.toppingIdx}/${4 + cheese}`, assemble: `Jodo ${c.assemble}/3`, pickup: 'Parcel', serve: 'Serve',
+  };
+}
+
+function updateGuide() {
+  if (!state.order) { guide.classList.add('hidden'); return; }
+  guide.classList.remove('hidden');
+  const labels = stepLabels();
+  const pills = guide.children;
+  for (let i = 0; i < pills.length; i++) {
+    const id = STEP_ORDER[i], p = pills[i];
+    p.className = 'step-pill' + (i < state.step ? ' done' : i === state.step ? ' active' : '');
+    p.querySelector('i').textContent = i < state.step ? '✓' : String(i + 1);
+    p.querySelector('span').textContent = labels[id];
+  }
+}
+
+function advanceStep() {
+  state.step++;
+  updateGuide();
+  refreshTarget();
+  updatePrompt(true);
+  audio.tick();
+}
+
+function promptInfoFor(step, onExpected) {
+  const c = state.cook, o = state.order;
+  if (!onExpected) return { title: null, hold: false, showMeter: false };
+  const hold = step === 'toast' || step === 'fry';
+  let sub = '';
+  if (step === 'bun') sub = isTouch ? 'Bun tray par USE dabao' : 'Bun tray par E dabao';
+  else if (step === 'eggs') sub = isTouch ? 'Egg crate par USE dabao' : 'Egg crate par E dabao';
+  else if (step === 'toast' || step === 'fry') {
+    const st = step === 'toast' ? c.toast : c.fry;
+    const what = step === 'toast' ? 'Bun' : 'Anda';
+    if (st.state === 'cooking') sub = `${what} pak raha hai… ${Math.round(st.p * 100)}% — Perfect zone par chhoro!`;
+    else if (st.state === 'burnt') sub = `Jal gaya! Dobara ${isTouch ? 'USE daba kar rakho' : 'E daba kar rakho'}.`;
+    else if (st.state === 'paused') sub = `Phir ${isTouch ? 'USE daba kar rakho' : 'E daba kar rakho'} — ${Math.round(st.p * 100)}% ho gaya.`;
+    else sub = `${isTouch ? 'USE daba kar rakho' : 'E daba kar rakho'} — Perfect zone (green) par chhoro`;
+  } else if (step === 'toppings') {
+    const idx = c.toppingIdx;
+    const list = ['onion', 'ketchup', 'chutney', 'masala'].concat(o.item.cheese ? ['cheese'] : []);
+    sub = `${TOPPING_LABELS[list[idx]] || ''} (${idx}/${list.length}) — ${isTouch ? 'USE' : 'E'} dabao`;
+  } else if (step === 'assemble') {
+    sub = ['Anda stack par rakho', 'Upper bun rakho', 'Paper me wrap karo'][c.assemble] + ' — click dabao';
+  } else if (step === 'pickup') sub = 'Packed burger utha lo';
+  else if (step === 'serve') sub = `${o.customer.name} ki taraf dekho, ${isTouch ? 'USE' : 'E'} dabao`;
+  return { title: STEP_TITLE[step], hold, showMeter: hold, sub };
+}
+
+let promptSig = '';
+function updatePrompt(force = false) {
+  let visible = false, dim = false, title = '', sub = '', hold = false, showMeter = false;
+  const step = state.order ? STEP_ORDER[state.step] : null;
+  const t = state.aim;
+  if (state.phase === 'playing' && !state.modalOpen && state.order && step) {
+    const need = NEED[step];
+    const on = t ? (t.type === 'station' ? t.id : (t.customer === state.order.customer ? 'customer' : null)) : null;
+    if (on === need) {
+      const info = promptInfoFor(step, true);
+      visible = true; title = info.title; sub = info.sub; hold = info.hold; showMeter = info.showMeter;
+    } else if (t && t.type === 'station') {
+      visible = true; dim = true;
+      title = STATION_TITLES[t.id];
+      sub = 'Pehle: ' + STEP_TITLE[step];
+    }
+  }
+  const sig = [visible, dim, title, sub, hold, showMeter, isTouch, state.step].join('|');
+  if (sig !== promptSig || force) {
+    promptSig = sig;
+    prompt.classList.toggle('hidden', !visible);
+    if (visible) {
+      prompt.classList.toggle('dim', dim);
+      promptKey.textContent = isTouch ? (hold ? 'HOLD' : 'USE') : 'E';
+      promptKey.classList.toggle('hold', isTouch && hold);
+      promptTitle.textContent = title;
+      promptSub.textContent = sub;
+      meter.classList.toggle('hidden', !showMeter);
+    }
+  }
+  reticle.classList.toggle('active', visible && !dim);
+  if (visible && showMeter) {
+    const st = step === 'toast' ? state.cook.toast : state.cook.fry;
+    meterFill.style.width = clamp((st.p / 1.12) * 100, 0, 100).toFixed(1) + '%';
+    meterFill.classList.toggle('perfect', st.p >= 0.72 && st.p <= 0.96);
+    meterFill.classList.toggle('burnt', st.p > 1.0);
+  }
+  useBtn.classList.toggle('dim', !(visible && !dim));
+  if (isTouch) useBtnLabel.textContent = visible && hold ? 'HOLD' : 'USE';
+}
+
+function refreshTarget() {
+  if (state.phase !== 'playing') { state.aim = null; return; }
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  raycaster.setFromCamera(NDC0, camera);
+  const list = world.raycastTargets.slice();
+  for (const c of customers) if (c.state !== 'leaving') list.push(c.hit);
+  const hits = raycaster.intersectObjects(list, false);
+  let t = null;
+  for (const h of hits) {
+    const o = h.object;
+    if (o.userData.interact) { t = { type: 'station', id: o.userData.interact }; break; }
+    if (o.userData.customerHit) {
+      const c = o.userData.customer;
+      if (c && c.state !== 'leaving') { t = { type: 'customer', id: 'customer', customer: c }; break; }
+    }
+  }
+  state.aim = t;
+}
+
+// ------------------------------------------------------------------ actions
+function hintWrong() {
+  const step = STEP_ORDER[state.step];
+  if (state.time - lastHintAt < 1.1) return;
+  lastHintAt = state.time;
+  showToast(HINTS[step] || 'Sahi station par dekho.', 'info', 1700);
+  audio.tick();
+}
+
+function updateHold(dt) {
+  const active = state.holding;
+  if (!state.order || !state.cook) { audio.sizzle(false); return; }
+  const step = STEP_ORDER[state.step];
+  const t = state.aim;
+  const c = state.cook;
+  if (step === 'toast' || step === 'fry') {
+    const st = step === 'toast' ? c.toast : c.fry;
+    const atTawa = !!t && t.type === 'station' && t.id === 'tawa';
+    const holdingHere = active && !c.holdLock && atTawa;
+    if (holdingHere) {
+      st.started = true; st.state = 'cooking';
+      st.p += dt / (step === 'toast' ? 2.35 : 2.75);
+      if (st.p >= 1.12) {
+        st.p = 0; st.state = 'burnt'; c.holdLock = true;
+        if (step === 'toast') { world.setBunVisual(0, 'burnt'); showToast('Bun jal gaya! Dobara toast karo.', 'bad', 1900); }
+        else { world.setEggVisual(0, c.eggsRequired, 'burnt'); showToast('Anda jal gaya! Dobara fry karo.', 'bad', 1900); }
+        audio.burn(); audio.sizzle(false);
+      } else if (step === 'toast') world.setBunVisual(st.p, 'cook');
+      else world.setEggVisual(st.p, c.eggsRequired, 'cook');
+    } else if (st.state === 'cooking' && !active) {
+      st.state = st.p > 0.01 ? 'paused' : 'idle';
+    }
+    audio.sizzle(holdingHere && st.state === 'cooking');
+  } else {
+    audio.sizzle(false);
+  }
+}
+
+function pressUse() {
+  if (state.phase !== 'playing' || state.modalOpen) return;
+  audio.init();
+  state.holding = true;
+  refreshTarget();
+  const t = state.aim;
+  reticle.classList.remove('hit'); void reticle.offsetWidth; reticle.classList.add('hit');
+  if (!state.order) {
+    if (t && t.type === 'customer') showToast('Customer khud order dega — pehle station sambhalo.', 'info', 1500);
+    return;
+  }
+  const step = STEP_ORDER[state.step], c = state.cook, o = state.order, item = o.item;
+  const on = t ? (t.type === 'station' ? t.id : (t.customer === o.customer ? 'customer' : null)) : null;
+  if (on !== NEED[step]) { hintWrong(); return; }
+
+  if (step === 'bun') {
+    c.bunTaken = true;
+    world.setBunOnTawa(true); world.setBunVisual(0, 'raw');
+    audio.place();
+    advanceStep();
+  } else if (step === 'toast') {
+    const st = c.toast;
+    c.holdLock = false;
+    st.started = true; st.state = 'cooking';
+  } else if (step === 'eggs') {
+    c.eggsTaken++;
+    world.setEggsOnTawa(c.eggsTaken); world.setEggVisual(0, c.eggsTaken, 'cook');
+    world.held.show('eggs');
+    audio.place();
+    if (c.eggsTaken >= c.eggsRequired) advanceStep();
+    else { updateGuide(); showToast(`Anda ${c.eggsTaken}/${c.eggsRequired} utha liya`, 'info', 900); }
+  } else if (step === 'fry') {
+    const st = c.fry;
+    c.holdLock = false;
+    world.held.show(null);
+    st.started = true; st.state = 'cooking';
+  } else if (step === 'toppings') {
+    const list = ['onion', 'ketchup', 'chutney', 'masala'].concat(item.cheese ? ['cheese'] : []);
+    const idx = c.toppingIdx;
+    if (idx < list.length) {
+      const name = list[idx];
+      world.setLayer(name, true);
+      c.toppingIdx++;
+      if (name === 'onion') audio.chop();
+      else if (name === 'ketchup' || name === 'chutney') audio.squeeze();
+      else audio.place();
+      if (c.toppingIdx >= list.length) advanceStep();
+      else { updateGuide(); updatePrompt(true); }
+    }
+  } else if (step === 'assemble') {
+    if (c.assemble === 0) {
+      world.setEggsOnStack(true, c.eggsRequired); world.hideTawaEggs();
+      c.assemble = 1; audio.place(); updateGuide(); updatePrompt(true);
+    } else if (c.assemble === 1) {
+      world.setTopBun(true); world.hideTawaBuns();
+      c.assemble = 2; audio.place(); updateGuide(); updatePrompt(true);
+    } else if (c.assemble === 2) {
+      world.setWrapped(true, true); c.assemble = 3; c.wrapped = true;
+      audio.paper();
+      advanceStep();
+    }
+  } else if (step === 'pickup') {
+    world.setParcelOnBoard(false); world.held.show('parcel');
+    c.parcelPicked = true; audio.paper();
+    advanceStep();
+  } else if (step === 'serve') {
+    serveCustomer(o.customer);
+  }
+  refreshTarget();
+  updatePrompt(true);
+}
+
+function releaseUse() {
+  if (!state.holding) return;
+  state.holding = false;
+  audio.sizzle(false);
+  if (!state.order || !state.cook) return;
+  const step = STEP_ORDER[state.step], c = state.cook;
+  c.holdLock = false;
+  if (step === 'toast' || step === 'fry') {
+    const st = step === 'toast' ? c.toast : c.fry;
+    if (st.state === 'cooking' || st.state === 'paused') {
+      if (st.p >= 0.72) {
+        st.state = 'done';
+        st.perfect = st.p <= 0.96;
+        if (step === 'toast') world.setBunVisual(1, 'done'); else world.setEggVisual(1, c.eggsRequired, 'done');
+        audio.ding();
+        const label = step === 'toast' ? 'Bun' : 'Anda';
+        showToast(st.perfect ? `${label} perfect pak gaya!` : `${label} pak gaya (thora zyada) — chalega.`, st.perfect ? 'good' : 'info', 1700);
+        advanceStep();
+      } else {
+        st.state = st.p > 0.01 ? 'paused' : 'idle';
+        if (step === 'toast') world.setBunVisual(st.p, 'cook'); else world.setEggVisual(st.p, c.eggsRequired, 'cook');
+      }
+    }
+  }
+  refreshTarget();
+  updatePrompt(true);
+}
+
+// ------------------------------------------------------------------ HUD helpers
+let toastTimer = 0;
+function showToast(msg, kind = 'info', ms = 1900) {
+  toast.textContent = msg;
+  toast.className = 'toast show' + (kind === 'good' ? ' good' : kind === 'bad' ? ' bad' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
+}
+
+function updateStats() {
+  cashText.textContent = rs(state.cash);
+  dayChip.textContent = 'Day ' + state.day;
+  servedText.textContent = `${Math.min(state.servedToday, state.target)}/${state.target}`;
+  ratingText.textContent = '★ ' + formatRating();
+  levelText.textContent = `Level ${dayLevel(state.day)} • ${dayTitle(state.day)}`;
+  streakText.textContent = 'Streak ' + state.streak;
+}
+
+function updateIntroFoot() {
+  bestCashEl.textContent = `Best kamai: ${rs(state.bestCash)}`;
+  const hasProgress = state.day > 1 || state.cash > 0 || state.servedToday > 0 || state.servedTotal > 0;
+  resetBtn.classList.toggle('hidden', !hasProgress);
+  startBtnText.textContent = hasProgress ? 'Shift Jari Rakho' : 'Shift Shuru Karo';
+}
+
+function updateMuteUi() {
+  const btn = $('soundBtn');
+  btn.classList.toggle('muted', audio.muted);
+  btn.setAttribute('aria-pressed', String(!audio.muted));
+}
+
+// ------------------------------------------------------------------ camera + movement
+let introClock = 0;
+function setIntroCamera(t) {
+  const wantFov = camera.aspect < 0.9 ? 64 : 50;
+  if (camera.fov !== wantFov) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
+  const p = world.intro.pos, l = world.intro.look;
+  camera.position.set(p.x + Math.sin(t * 0.22) * 0.16, p.y + Math.sin(t * 0.35) * 0.04, p.z + Math.cos(t * 0.18) * 0.08);
+  camera.lookAt(l.x + Math.sin(t * 0.15) * 0.08, l.y, l.z);
+}
+
+function fppPose() {
+  const sp = Math.hypot(player.vx, player.vz);
+  const sf = Math.min(1, sp / 2.1);
+  const bob = Math.sin(player.bob) * 0.02 * sf;
+  const sway = Math.cos(player.bob * 0.5) * 0.008 * sf;
+  return { x: player.x + sway, y: 1.62 + bob, z: player.z, yaw: state.yaw + Math.sin(player.bob * 0.5) * 0.003 * sf, pitch: state.pitch };
+}
+
+function updateCameraPose(dt) {
+  if (state.phase === 'intro') { setIntroCamera(introClock); return; }
+  const pose = fppPose();
+  if (state.introT < 1) {
+    state.introT = Math.min(1, state.introT + dt / 1.05);
+    const t = state.introT * state.introT * (3 - 2 * state.introT);
+    camera.position.set(lerp(introStart.pos.x, pose.x, t), lerp(introStart.pos.y, pose.y, t), lerp(introStart.pos.z, pose.z, t));
+    tmpE.set(pose.pitch, pose.yaw, 0, 'YXZ'); tmpQ.setFromEuler(tmpE);
+    camera.quaternion.copy(introStart.quat).slerp(tmpQ, t);
+    if (camera.fov !== 64) { camera.fov = 64; camera.updateProjectionMatrix(); }
+  } else {
+    camera.position.set(pose.x, pose.y, pose.z);
+    camera.rotation.set(pose.pitch, pose.yaw, 0);
+    const fov = camera.aspect < 0.9 ? 74 : 64;
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+}
+
+function updateMovement(dt) {
+  if (state.introT < 0.85) return;
+  let f = 0, r = 0;
+  if (keys.KeyW || keys.ArrowUp) f += 1;
+  if (keys.KeyS || keys.ArrowDown) f -= 1;
+  if (keys.KeyD || keys.ArrowRight) r += 1;
+  if (keys.KeyA || keys.ArrowLeft) r -= 1;
+  f += -joy.y; r += joy.x;
+  const len = Math.hypot(f, r);
+  if (len > 1) { f /= len; r /= len; }
+  const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+  const tx = (-sin * f + cos * r) * 2.15;
+  const tz = (-cos * f - sin * r) * 2.15;
+  const k = Math.min(1, dt * (len > 0.05 ? 11 : 9));
+  player.vx += (tx - player.vx) * k;
+  player.vz += (tz - player.vz) * k;
+  player.x += player.vx * dt;
+  player.z += player.vz * dt;
+  const nx = clamp(player.x, -2.25, 2.25), nz = clamp(player.z, 1.08, 2.3);
+  if (nx !== player.x) { player.x = nx; player.vx = 0; }
+  if (nz !== player.z) { player.z = nz; player.vz = 0; }
+  const sp = Math.hypot(player.vx, player.vz);
+  if (sp > 0.25) {
+    const prev = Math.floor(player.bob / Math.PI);
+    player.bob += dt * (4.4 + sp * 2.3);
+    if (Math.floor(player.bob / Math.PI) !== prev) audio.step();
+  } else {
+    player.bob *= Math.max(0, 1 - dt * 6);
+  }
+}
+
+// ------------------------------------------------------------------ main update
+function update(dt) {
+  state.shiftTime += dt;
+  updateMovement(dt);
+  updateCameraPose(dt);
+  refreshTarget();
+  updateHold(dt);
+  if (state.order) {
+    const o = state.order;
+    o.patience = Math.max(0, o.patience - dt);
+    const pct = o.patience / o.maxPatience * 100;
+    patienceBar.style.width = pct.toFixed(1) + '%';
+    ticketPatience.textContent = Math.ceil(o.patience) + 's';
+    ticket.classList.toggle('hurry', pct < 28);
+    if (o.patience <= 0) expireOrder(o.customer);
+  }
+  updateCustomers(dt);
+  spawnTick(dt);
+  if (state.dayEnding) {
+    state.dayEndTimer -= dt;
+    if (state.dayEndTimer <= 0 && !state.modalOpen) { state.dayEnding = false; openDaySummary(); }
+  }
+  world.held.update(dt, state.time, state.holding && state.order && (STEP_ORDER[state.step] === 'toast' || STEP_ORDER[state.step] === 'fry'));
+  updatePrompt();
+}
+
+function animateStatic(dt) {
+  const t = state.time;
+  if (chaiWala) chaiWala.animate(dt, { moving: false, talk: Math.sin(t * 0.5) > 0.55 && Math.sin(t * 0.17) > -0.2 });
+  if (chaiCustomer) chaiCustomer.animate(dt, { moving: false, talk: false, cheer: 0 });
+}
+
+function tickWorld(dt) {
+  if (world) world.update(dt, state.time);
+}
+
+// ------------------------------------------------------------------ quality
+let tierName = 'medium';
+let manualQuality = params.has('quality') && TIERS[params.get('quality')];
+let autoQuality = !manualQuality && !params.has('quality') && params.get('auto') !== '0';
+let renderScale = 1;
+let fps = 60, fpsAcc = 0, fpsFrames = 0, lowWins = 0, highWins = 0, frameCount = 0, shiftRealT = 0;
+
+function applyPixelRatio() {
+  const tier = TIERS[tierName];
+  const cap = isPhone ? tier.dprPhone : tier.dprDesktop;
+  const pr = Math.max(0.45, Math.min(window.devicePixelRatio || 1, cap) * renderScale);
+  renderer.setPixelRatio(pr);
+}
+function updateQualityUi() {
+  document.querySelectorAll('.quality-option').forEach((b) => b.classList.toggle('active', b.dataset.quality === tierName));
+  const autoNote = manualQuality ? 'Aap ne khud chuni hai.' : (autoQuality ? 'Auto: fps kam ho to quality khud kam hogi.' : 'Locked.');
+  qualityNote.textContent = `${TIERS[tierName].note} ${autoNote} Pixel ${renderer.getPixelRatio().toFixed(2)}.`;
+}
+function applyQuality(name, opts = {}) {
+  if (!TIERS[name]) return;
+  tierName = name;
+  const tier = TIERS[name];
+  if (opts.manual) { manualQuality = true; autoQuality = false; renderScale = 1; }
+  renderer.shadowMap.enabled = tier.shadow > 0;
+  if (tier.shadow > 0) world.setShadowSize(tier.shadow);
+  else world.setShadowSize(512);
+  renderer.shadowMap.needsUpdate = true;
+  world.applyQuality(tier);
+  scene.fog.far = tier.fogFar;
+  scene.fog.near = name === 'low' ? 10 : 14;
+  applyPixelRatio();
+  updateQualityUi();
+}
+function initQuality() {
+  let q = null;
+  if (params.has('quality') && TIERS[params.get('quality')]) q = params.get('quality');
+  else { try { const sv = localStorage.getItem(QUALITY_KEY); if (sv && TIERS[sv]) q = sv; } catch (e) { /* ignore */ } }
+  if (q) { tierName = q; if (!params.has('quality')) { manualQuality = true; autoQuality = false; } }
+  else tierName = isPhone ? 'medium' : 'high';
+  if (params.get('auto') === '0') autoQuality = false;
+  applyQuality(tierName, {});
+}
+function saveQuality() { try { localStorage.setItem(QUALITY_KEY, tierName); } catch (e) { /* ignore */ } }
+
+function trackPerf(rawDt) {
+  fpsAcc += rawDt; fpsFrames++; shiftRealT += rawDt;
+  if (fpsAcc < 1.3) return;
+  fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0;
+  if (state.phase !== 'playing' || state.modalOpen || !autoQuality || shiftRealT < 5) { lowWins = 0; highWins = 0; return; }
+  if (fps < 23) lowWins++; else lowWins = 0;
+  if (fps > 50) highWins++; else highWins = 0;
+  if (lowWins >= 2) {
+    lowWins = 0;
+    if (tierName !== 'low') {
+      const nxt = tierName === 'high' ? 'medium' : 'low';
+      renderScale = 1;
+      applyQuality(nxt, {});
+      showToast(`Auto graphics: ${TIERS[nxt].label} for smooth play`, 'info', 2300);
+    } else if (renderScale > 0.66) {
+      renderScale = Math.max(0.65, renderScale - 0.12);
+      applyPixelRatio(); updateQualityUi();
+    }
+  } else if (highWins >= 3) {
+    highWins = 0;
+    if (renderScale < 1) { renderScale = Math.min(1, renderScale + 0.08); applyPixelRatio(); updateQualityUi(); }
+  }
+}
+
+// ------------------------------------------------------------------ start / reset
+function startShift(animated = true) {
+  if (state.phase !== 'intro') return;
+  audio.init();
+  state.phase = 'playing';
+  state.started = true;
+  world.held.group.visible = true;
+  introEl.classList.add('fade');
+  setTimeout(() => introEl.classList.add('hidden'), 450);
+  hud.classList.remove('hidden');
+  player.x = 0; player.z = 1.6; player.vx = 0; player.vz = 0; player.bob = 0;
+  state.yaw = 0; state.pitch = -0.2;
+  if (animated) {
+    state.introT = 0;
+    introStart.pos.copy(camera.position); introStart.quat.copy(camera.quaternion);
+  } else {
+    state.introT = 1;
+  }
+  state.nextSpawn = 0.5;
+  state.dayEnding = false;
+  state.shiftTime = 0;
+  shiftRealT = 0; lowWins = 0; highWins = 0;
+  updateCameraPose(0);
+  refreshTarget();
+  updatePrompt(true);
+  updateStats();
+  updateIntroFoot();
+  showToast('Shift shuru! Pehla customer aa raha hai...', 'info', 2300);
+  saveGame();
+}
+
+function resetSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  Object.assign(state, defaults());
+  state.order = null; state.step = 0; state.streak = 0;
+  updateIntroFoot();
+  updateStats();
+}
+
+// ------------------------------------------------------------------ boot
+function makeStaticPeople() {
+  chaiWala = createCustomer(LOOK_PRESETS[5]);
+  chaiWala.group.position.set(-6.35, 0, 0.0);
+  chaiWala.group.rotation.y = Math.PI + 0.12;
+  scene.add(chaiWala.group);
+  chaiCustomer = createCustomer(LOOK_PRESETS[1]);
+  chaiCustomer.group.position.set(-5.25, 0, -1.25);
+  chaiCustomer.group.rotation.y = 0.35;
+  scene.add(chaiCustomer.group);
+}
+
+async function boot() {
+  try {
+    await Promise.race([document.fonts.load('700 48px "Noto Nastaliq Urdu"'), new Promise((r) => setTimeout(r, 1600))]);
+    await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]);
+  } catch (e) { /* fall back to system fonts */ }
+  try {
+    world = createWorld(scene);
+  } catch (e) {
+    $('loadingText').textContent = 'Shop load nahi hui: ' + e.message;
+    console.error(e);
+    throw e;
+  }
+  camera.add(world.held.group);
+  scene.add(camera);
+  makeStaticPeople();
+  buildGuideDom();
+
+  // buttons + input
+  $('startBtn').addEventListener('click', () => startShift(true));
+  resetBtn.addEventListener('click', (e) => { e.stopPropagation(); resetSave(); });
+  $('nextDayBtn').addEventListener('click', nextDay);
+  $('soundBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.init(); audio.setMuted(!audio.muted); updateMuteUi(); audio.click(); });
+  const qBtn = $('qualityBtn');
+  qBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    qualityPanel.classList.toggle('hidden');
+    qBtn.setAttribute('aria-expanded', String(!qualityPanel.classList.contains('hidden')));
+  });
+  document.querySelectorAll('.quality-option').forEach((btn) => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    applyQuality(btn.dataset.quality, { manual: true });
+    saveQuality();
+    audio.click();
+  }));
+  document.addEventListener('pointerdown', (e) => {
+    if (qualityPanel.classList.contains('hidden')) return;
+    if (qualityPanel.contains(e.target) || qBtn.contains(e.target)) return;
+    qualityPanel.classList.add('hidden'); qBtn.setAttribute('aria-expanded', 'false');
+  });
+
+  // keyboard
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && !e.repeat) { audio.init(); audio.setMuted(!audio.muted); updateMuteUi(); return; }
+    if (state.phase !== 'playing') return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(e.code)) e.preventDefault();
+    keys[e.code] = true;
+    if (e.code === 'KeyE' && !e.repeat) pressUse();
   });
   window.addEventListener('keyup', (e) => {
-    if (!MOVE_KEYS.has(e.code)) return;
-    e.preventDefault();
-    keys.delete(e.code);
+    keys[e.code] = false;
+    if (e.code === 'KeyE') releaseUse();
   });
 
-  // --- virtual joystick ---
-  const joyEl = document.getElementById('joystick');
-  const knobEl = document.getElementById('joystickKnob');
-  let joyId = null;
-  let joyCx = 0;
-  let joyCy = 0;
-  let joyRadius = 42;
-
-  function updateJoystick(e) {
-    const dx = e.clientX - joyCx;
-    const dy = e.clientY - joyCy;
-    const len = Math.hypot(dx, dy);
-    const k = len > joyRadius ? joyRadius / len : 1;
-    const nx = dx * k;
-    const ny = dy * k;
-    knobEl.style.transform = `translate(${nx}px, ${ny}px)`;
-    input.jx = nx / joyRadius;
-    input.jy = ny / joyRadius;
-  }
-
-  function resetJoystick() {
-    joyId = null;
-    input.jx = 0;
-    input.jy = 0;
-    knobEl.style.transform = 'translate(0px, 0px)';
-    joyEl.classList.remove('active');
-  }
-
-  joyEl.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    joyId = e.pointerId;
-    const rect = joyEl.getBoundingClientRect();
-    joyCx = rect.left + rect.width / 2;
-    joyCy = rect.top + rect.height / 2;
-    joyRadius = rect.width * 0.34;
-    joyEl.classList.add('active');
-    try { joyEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    updateJoystick(e);
-  });
-  joyEl.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== joyId) return;
-    e.preventDefault();
-    updateJoystick(e);
-  });
-  const endJoy = (e) => {
-    if (joyId !== null && e.pointerId !== joyId) return;
-    resetJoystick();
-  };
-  joyEl.addEventListener('pointerup', endJoy);
-  joyEl.addEventListener('pointercancel', endJoy);
-  joyEl.addEventListener('lostpointercapture', endJoy);
-
-  // --- run + jump buttons ---
-  const runBtn = document.getElementById('runBtn');
-  const jumpBtn = document.getElementById('jumpBtn');
-  let runPointerId = null;
-  runBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    runPointerId = e.pointerId;
-    input.runTouch = true;
-    runBtn.classList.add('active');
-    try { runBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-  });
-  const endRun = (e) => {
-    if (runPointerId !== null && e.pointerId !== runPointerId) return;
-    runPointerId = null;
-    input.runTouch = false;
-    runBtn.classList.remove('active');
-  };
-  runBtn.addEventListener('pointerup', endRun);
-  runBtn.addEventListener('pointercancel', endRun);
-  runBtn.addEventListener('lostpointercapture', endRun);
-  runBtn.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  jumpBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    jumpQueued = true;
-    jumpBtn.classList.add('active');
-    try { jumpBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-  });
-  const endJump = () => jumpBtn.classList.remove('active');
-  jumpBtn.addEventListener('pointerup', endJump);
-  jumpBtn.addEventListener('pointercancel', endJump);
-  jumpBtn.addEventListener('lostpointercapture', endJump);
-  jumpBtn.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // --- driving buttons (touch): steer left/right, gas, brake, horn ---
-  function holdDriveBtn(id, onDown, onUp) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    let pid = null;
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      pid = e.pointerId;
-      onDown();
-      el.classList.add('active');
-      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    });
-    const end = (e) => {
-      if (pid !== null && e.pointerId !== undefined && e.pointerId !== pid) return;
-      pid = null;
-      if (onUp) onUp();
-      el.classList.remove('active');
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('lostpointercapture', end);
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-  holdDriveBtn('gasBtn', () => { input.gas = true; }, () => { input.gas = false; });
-  holdDriveBtn('brakeBtn', () => { input.brake = true; }, () => { input.brake = false; });
-  holdDriveBtn('steerLBtn', () => { input.steerL = true; }, () => { input.steerL = false; });
-  holdDriveBtn('steerRBtn', () => { input.steerR = true; }, () => { input.steerR = false; });
-  holdDriveBtn('hornBtn', () => { hornQueued = true; });
-  for (const id of ['gasBtn', 'brakeBtn', 'steerLBtn', 'steerRBtn', 'hornBtn']) {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener('click', (e) => e.preventDefault());
-  }
-
-  // --- camera drag on the 3D view (mouse or touch) ---
+  // mouse look (pointer lock) + drag fallback
+  const canvas = $('game');
   canvas.addEventListener('pointerdown', (e) => {
-    if (lookId !== null) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    lookId = e.pointerId;
-    lastLookX = e.clientX;
-    lastLookY = e.clientY;
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (state.phase !== 'playing' || state.modalOpen) return;
+    if (e.pointerType === 'touch') {
+      if (dragLook.id === null) { dragLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, mouse: false }; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+    } else {
+      if (document.pointerLockElement === canvas) return;
+      dragLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, mouse: true };
+      if (canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) { /* drag fallback */ } }
+    }
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== lookId) return;
-    const dx = e.clientX - lastLookX;
-    const dy = e.clientY - lastLookY;
-    lastLookX = e.clientX;
-    lastLookY = e.clientY;
-    state.yaw -= dx * 0.0045;
-    state.pitch = clamp(state.pitch + dy * 0.0032, 0.04, 0.56);
+    if (dragLook.id !== e.pointerId || state.phase !== 'playing' || state.modalOpen) return;
+    if (e.pointerType !== 'touch' && document.pointerLockElement === canvas) return;
+    const dx = e.clientX - dragLook.x, dy = e.clientY - dragLook.y;
+    dragLook.x = e.clientX; dragLook.y = e.clientY; dragLook.moved += Math.abs(dx) + Math.abs(dy);
+    const sens = e.pointerType === 'touch' ? 0.0044 : 0.0038;
+    state.yaw -= dx * sens; state.pitch = clamp(state.pitch - dy * sens, -1.15, 0.85);
   });
-  const endLook = (e) => {
-    if (e.pointerId === lookId) lookId = null;
-  };
-  canvas.addEventListener('pointerup', endLook);
-  canvas.addEventListener('pointercancel', endLook);
-  canvas.addEventListener('lostpointercapture', endLook);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  const endDrag = (e) => { if (dragLook.id === e.pointerId) dragLook.id = null; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== canvas) { dragLook.id = null; releaseUse(); }
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (state.phase !== 'playing' || state.modalOpen) return;
+    if (document.pointerLockElement === canvas && e.button === 0) pressUse();
+  });
+  document.addEventListener('mouseup', (e) => {
+    if (document.pointerLockElement === canvas && e.button === 0) releaseUse();
+  });
 
-  function clearHoldInputs() {
-    input.gas = false; input.brake = false; input.steerL = false; input.steerR = false;
-    input.runTouch = false;
-    runBtn.classList.remove('active');
-    jumpBtn.classList.remove('active');
-    for (const id of ['gasBtn', 'brakeBtn', 'steerLBtn', 'steerRBtn', 'hornBtn']) {
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('active');
-    }
+  // joystick
+  function setJoy(e) {
+    const r = joystick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = e.clientX - cx, dy = e.clientY - cy;
+    const max = r.width * 0.34, len = Math.hypot(dx, dy);
+    if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+    joystickKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    joy.x = dx / max; joy.y = dy / max;
   }
+  joystick.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    joy.active = true; joy.id = e.pointerId; joystick.classList.add('active');
+    try { joystick.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    setJoy(e);
+  });
+  joystick.addEventListener('pointermove', (e) => { if (joy.active && joy.id === e.pointerId) { e.preventDefault(); setJoy(e); } });
+  const endJoy = (e) => {
+    if (joy.id === e.pointerId) { joy.active = false; joy.id = null; joy.x = 0; joy.y = 0; joystick.classList.remove('active'); joystickKnob.style.transform = 'translate(0px, 0px)'; }
+  };
+  joystick.addEventListener('pointerup', endJoy);
+  joystick.addEventListener('pointercancel', endJoy);
+
+  // USE button
+  useBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    useBtn.classList.add('active');
+    try { useBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    pressUse();
+  });
+  const endUse = (e) => { e.preventDefault(); e.stopPropagation(); useBtn.classList.remove('active'); releaseUse(); };
+  useBtn.addEventListener('pointerup', endUse);
+  useBtn.addEventListener('pointercancel', endUse);
+
   window.addEventListener('blur', () => {
-    keys.clear();
-    resetJoystick();
-    clearHoldInputs();
+    for (const k of Object.keys(keys)) keys[k] = false;
+    releaseUse(); joy.active = false; joy.x = 0; joy.y = 0; joystick.classList.remove('active'); joystickKnob.style.transform = 'translate(0px, 0px)';
   });
-
-  // ---------------------------------------------------------------------------
-  // Physics + camera
-  // ---------------------------------------------------------------------------
-  function resolveAxis(axis, delta) {
-    const p = state.pos;
-    if (axis === 'x') p.x += delta;
-    else p.z += delta;
-    for (const c of world.colliders) {
-      if (p.x + PLAYER_RADIUS <= c.minX || p.x - PLAYER_RADIUS >= c.maxX) continue;
-      if (p.z + PLAYER_RADIUS <= c.minZ || p.z - PLAYER_RADIUS >= c.maxZ) continue;
-      if (axis === 'x') {
-        if (delta > 0) p.x = c.minX - PLAYER_RADIUS;
-        else if (delta < 0) p.x = c.maxX + PLAYER_RADIUS;
-        else {
-          const left = p.x - (c.minX - PLAYER_RADIUS);
-          const right = c.maxX + PLAYER_RADIUS - p.x;
-          p.x += left < right ? -left : right;
-        }
-      } else if (delta > 0) {
-        p.z = c.minZ - PLAYER_RADIUS;
-      } else if (delta < 0) {
-        p.z = c.maxZ + PLAYER_RADIUS;
-      } else {
-        const back = p.z - (c.minZ - PLAYER_RADIUS);
-        const front = c.maxZ + PLAYER_RADIUS - p.z;
-        p.z += back < front ? -back : front;
-      }
-    }
-  }
-
-  function moveWithCollisions(dx, dz) {
-    resolveAxis('x', dx);
-    resolveAxis('z', dz);
-    // The city clamp only applies outdoors. The home and masjid interiors sit
-    // far outside the city bounds (x around 500-570); clamping there used to
-    // yank the player to the edge of the map on the first step indoors.
-    if (state.pos.x < 300) {
-      state.pos.x = clamp(state.pos.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
-      state.pos.z = clamp(state.pos.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
-    }
-  }
-
-  function shortestAngle(from, to) {
-    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  }
-
-  function updatePlayer(dt) {
-    let kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    let ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-    let ix = input.jx;
-    let iy = input.jy;
-    if (Math.hypot(ix, iy) < 0.08) {
-      ix = kx;
-      iy = ky;
-    }
-    let mag = Math.hypot(ix, iy);
-    if (mag > 1) {
-      ix /= mag;
-      iy /= mag;
-      mag = 1;
-    }
-    const runHeld = keys.has('ShiftLeft') || keys.has('ShiftRight') || input.runTouch;
-
-    // ---- Driving: steer the car / rickshaw / bike and follow with the camera ----
-    if (vehicles.driving) {
-      // PUBG-style touch control: the left joystick steers and drives (push it
-      // up to go, pull it down to brake/reverse), the right side has GAS,
-      // BRAKE and HORN; keyboard WASD still works on desktop.
-      const joyThrottle = -iy > 0.12 ? -iy : 0;
-      const joyBrake = iy > 0.55 && !input.gas;
-      const throttle = clamp((input.gas ? 1 : 0) + joyThrottle, -1, 1);
-      const steer = clamp(ix + (input.steerR ? 1 : 0) - (input.steerL ? 1 : 0), -1, 1);
-      const d2 = vehicles.drive(dt, { throttle, steer, brake: input.brake || joyBrake, boost: runHeld, px: state.pos.x, pz: state.pos.z });
-      if ((jumpQueued || hornQueued) && audio) {
-        audio.horn(d2.isBike ? 0.22 : 0.36);
-      }
-      jumpQueued = false;
-      hornQueued = false;
-      state.pos.x = d2.x;
-      state.pos.z = d2.z;
-      state.y = 0;
-      state.vy = 0;
-      state.grounded = true;
-      state.speed = Math.abs(d2.speed);
-      state.running = runHeld && state.speed > 8;
-      state.facing = d2.heading;
-      // Keep the character visible as the rider on bikes and the driver in cars.
-      player.root.visible = true;
-      player.blob.visible = false;
-      // In a car the driver sits on the right-hand seat (Pakistan right-hand drive).
-      // The seat height follows the car body so the driver's head sits in the
-      // window and is visible in tall pickups and SUVs too.
-      let pvx = d2.x;
-      let pvz = d2.z;
-      if (!d2.isBike) {
-        const off = 0.36 * ((d2.parked?.width || 1.8) / 1.8);
-        pvx -= Math.cos(d2.heading) * off;
-        pvz += Math.sin(d2.heading) * off;
-      }
-      const rideY = d2.isBike ? -0.17 : clamp((d2.parked?.height || 1.5) - 2.06, -0.5, 0.0);
-      player.update(dt, {
-        x: pvx, y: 0, z: pvz, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
-        ride: d2.isBike ? 'bike' : 'car', steer: d2.steer, rideY,
-      });
-      // camera swings behind the vehicle
-      const wantYaw = d2.heading + Math.PI;
-      let dyaw = wantYaw - state.yaw;
-      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-      state.yaw += dyaw * Math.min(1, dt * (Math.abs(d2.speed) > 1.5 ? 5 : 2.2));
-      state.pitch = clamp(state.pitch, 0.12, 0.42);
-      return;
-    }
-    if (!player.root.visible) player.root.visible = true;
-    if (!player.blob.visible) player.blob.visible = true;
-
-    const strength = mag < 0.1 ? 0 : clamp((mag - 0.1) / 0.8, 0, 1);
-    const wantRun = runHeld && strength > 0.15;
-    const targetSpeed = strength * (wantRun ? RUN_SPEED : WALK_SPEED);
-
-    if (strength > 0.01) {
-      const fx = -Math.sin(state.yaw);
-      const fz = -Math.cos(state.yaw);
-      const rx = Math.cos(state.yaw);
-      const rz = -Math.sin(state.yaw);
-      let dirX = rx * ix + fx * -iy;
-      let dirZ = rz * ix + fz * -iy;
-      const dl = Math.hypot(dirX, dirZ);
-      if (dl > 0.001) {
-        dirX /= dl;
-        dirZ /= dl;
-      }
-      state.speed = damp(state.speed, targetSpeed, 11, dt);
-      const step = state.speed * dt;
-      moveWithCollisions(dirX * step, dirZ * step);
-      const targetFacing = Math.atan2(dirX, dirZ);
-      state.facing += shortestAngle(state.facing, targetFacing) * (1 - Math.exp(-13 * dt));
-      state.running = wantRun;
-    } else {
-      state.speed = damp(state.speed, 0, 15, dt);
-      if (state.speed < 0.02) state.speed = 0;
-      state.running = false;
-    }
-
-    if (jumpQueued) {
-      if (state.grounded) {
-        state.vy = 7.2;
-        state.grounded = false;
-      }
-      jumpQueued = false;
-    }
-
-    if (!state.grounded) {
-      state.vy -= 21.5 * dt;
-      state.y += state.vy * dt;
-      if (state.y <= 0) {
-        state.y = 0;
-        state.vy = 0;
-        state.grounded = true;
-      }
-    }
-
-    player.update(dt, {
-      x: state.pos.x,
-      y: state.y,
-      z: state.pos.z,
-      facing: state.facing,
-      speed: state.grounded ? state.speed : 0,
-      running: state.running,
-      grounded: state.grounded,
-      vy: state.vy,
-    });
-
-    // footsteps on the ground while walking or running
-    if (state.grounded && state.speed > 0.6) {
-      stepAcc += state.speed * dt;
-      if (stepAcc > (state.running ? 2.2 : 1.65)) {
-        stepAcc = 0;
-        audio.footstep(state.running);
-      }
-    } else {
-      stepAcc = 0;
-    }
-  }
-
-  function updateCamera(dt, snap = false) {
-    // GTA-style over-the-shoulder follow camera: close, low and slightly to the right.
-    const drive = vehicles.driving;
-    const tx = state.pos.x;
-    const ty = state.y + (drive ? (drive.isBike ? 1.15 : 1.4) : 1.48);
-    const tz = state.pos.z;
-    camTarget.x = snap ? tx : damp(camTarget.x, tx, 20, dt);
-    camTarget.y = snap ? ty : damp(camTarget.y, ty, 13, dt);
-    camTarget.z = snap ? tz : damp(camTarget.z, tz, 20, dt);
-
-    const cp = Math.cos(state.pitch);
-    const sp = Math.sin(state.pitch);
-    const ox = Math.sin(state.yaw) * cp;
-    const oy = sp;
-    const oz = Math.cos(state.yaw) * cp;
-    const shoulder = 0.38;
-    const rx = Math.cos(state.yaw);
-    const rz = -Math.sin(state.yaw);
-    const aimX = camTarget.x + rx * shoulder;
-    const aimY = camTarget.y + 0.08;
-    const aimZ = camTarget.z + rz * shoulder;
-    const desired = CAM_BASE + (drive ? drive.spec.cam : (state.running ? 0.45 : 0)) + clamp(state.speed * 0.02, 0, 0.3);
-
-    // pull the camera in when a building, wall or parked vehicle would block the view
-    let allowed = desired;
-    for (let i = 2; i <= 30; i++) {
-      const d = (desired * i) / 30;
-      const px = aimX + ox * d;
-      const py = aimY + oy * d;
-      const pz = aimZ + oz * d;
-      let hit = false;
-      for (const c of world.colliders) {
-        if (drive && c === drive.collider) continue;
-        if (px > c.minX - 0.25 && px < c.maxX + 0.25 && pz > c.minZ - 0.25 && pz < c.maxZ + 0.25 && py < c.h + 0.2) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) {
-        allowed = Math.max(0.75, d - 0.45);
-        break;
-      }
-    }
-    state.camDist = snap || allowed < state.camDist ? allowed : damp(state.camDist, allowed, 3.2, dt);
-    const dist = state.camDist;
-
-    camera.position.set(
-      aimX + ox * dist,
-      Math.max(0.75, aimY + oy * dist),
-      aimZ + oz * dist
-    );
-    camera.lookAt(aimX, aimY, aimZ);
-
-    const targetFov = state.baseFov + (drive ? clamp((state.speed - 6) * 0.5, 0, 8) : (state.running ? 3 : 0));
-    if (Math.abs(camera.fov - targetFov) > 0.02) {
-      camera.fov = damp(camera.fov, targetFov, 4, dt);
-      camera.updateProjectionMatrix();
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // HUD
-  // ---------------------------------------------------------------------------
-  const visited = new Set();
-  let lastLocation = '';
-  let locTimer = 0;
-  let toastTimer = 0;
-  let objectiveDone = false;
-  let elapsed = 0;
-  let frameNo = 0;
-  let fps = 60;
-  let fpsFrames = 0;
-  let fpsTime = 0;
-  let started = false;
-
-  function showToast(text, duration = 2.4) {
-    toastEl.textContent = text;
-    toastEl.classList.add('show');
-    toastTimer = duration;
-  }
-
-  function currentLocation(x, z) {
-    return interiors.locate(x, z) || world.getLocationName(x, z);
-  }
-
-  function teleportPlayer(x, z, yaw) {
-    state.pos.set(x, 0, z);
-    state.y = 0;
-    state.vy = 0;
-    state.grounded = true;
-    state.speed = 0;
-    state.yaw = yaw;
-    state.facing = yaw + Math.PI;
-    state.pitch = 0.2;
-    camTarget.set(x, 1.48, z);
-    state.camDist = CAM_BASE;
-    updateCamera(0, true);
-    streamer.update(x, z, 0, true);
-  }
-
-  // One context button (and the F key) drives cars, enters buildings and exits.
-  let currentAction = null;
-  let wasDriving = false;
-  function updateDrivingUi() {
-    const on = !!vehicles.driving;
-    if (on === wasDriving) return;
-    wasDriving = on;
-    document.body.classList.toggle('driving', on);
-    if (!on) clearHoldInputs();
-    resetJoystick();
-  }
-  function refreshAction() {
-    updateDrivingUi();
-    let act = null;
-    if (vehicles.driving) {
-      act = { type: 'exit', label: 'EXIT ' + (vehicles.driving.isBike ? 'BIKE' : 'VEHICLE') };
-    } else {
-      const tr = interiors.nearestTrigger(state.pos.x, state.pos.z, 2.9);
-      const pk = vehicles.nearestParked(state.pos.x, state.pos.z, 3.6);
-      const dTr = tr ? Math.hypot(tr.x - state.pos.x, tr.z - state.pos.z) : 99;
-      const dPk = pk ? Math.hypot(pk.group.position.x - state.pos.x, pk.group.position.z - state.pos.z) : 99;
-      if (tr && dTr <= dPk) act = { type: 'enter', label: tr.label, trigger: tr };
-      else if (pk) act = { type: 'drive', label: pk.type === 'motorcycle' || pk.type === 'moped' ? 'RIDE BIKE' : 'DRIVE', parked: pk };
-    }
-    currentAction = act;
-    if (act) {
-      if (actionBtn.textContent !== act.label) actionBtn.textContent = act.label;
-      actionBtn.classList.remove('hidden');
-    } else {
-      actionBtn.classList.add('hidden');
-    }
-  }
-
-  function doAction() {
-    const act = currentAction;
-    if (!act) return;
-    if (act.type === 'exit') {
-      const spot = vehicles.exit();
-      if (spot) {
-        state.pos.set(spot.x, 0, spot.z);
-        state.facing = spot.heading;
-        state.yaw = spot.heading + Math.PI;
-        camTarget.set(spot.x, 1.48, spot.z);
-        state.camDist = CAM_BASE;
-        updateCamera(0, true);
-        streamer.update(spot.x, spot.z, 0, true);
-      }
-      currentAction = null;
-      actionBtn.classList.add('hidden');
-      return;
-    }
-    if (act.type === 'drive') {
-      const d = vehicles.enter(act.parked);
-      if (!d) return;
-      state.pos.set(d.x, 0, d.z);
-      state.yaw = d.heading + Math.PI;
-      state.pitch = 0.24;
-      state.camDist = CAM_BASE + d.spec.cam;
-      updateCamera(0, true);
-      vehicles.setHeadlights(dayNight.nightF > 0.45);
-      showToast(`Driving: ${act.parked.type}`, 1.8);
-      showSubtitle('', { ro: 'Joystick: push up to go, left / right to steer. GAS and BRAKE on the right.' }, 800);
-      return;
-    }
-    if (act.type === 'enter') {
-      const tr = act.trigger;
-      audio.door();
-      teleportPlayer(tr.tx, tr.tz, tr.yaw);
-      showToast(tr.id.startsWith('home') ? 'Home, Burns Road' : 'Jamia Masjid, prayer hall', 2.0);
-    }
-  }
-  actionBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    doAction();
-  });
-  actionBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-
-  function updateHud(dt) {
-    locTimer -= dt;
-    if (locTimer <= 0) {
-      locTimer = 0.25;
-      const name = currentLocation(state.pos.x, state.pos.z);
-      if (name !== lastLocation) {
-        lastLocation = name;
-        locationEl.textContent = name;
-        const discoverable = ['Burns Road', 'Empress Market', 'Mazar-e-Quaid', 'Teen Talwar, Clifton', 'Sea View, Clifton', 'Habib Bank Plaza', 'Korangi Industrial Area', 'Jamia Masjid', 'Shahrah-e-Faisal'];
-        if (started && elapsed > 1.5 && discoverable.includes(name) && !visited.has(name)) {
-          visited.add(name);
-          showToast(`Discovered: ${name}`);
-        }
-      }
-      // clock, weather, temperature and the next prayer time
-      if (clockEl) clockEl.textContent = dayNight.clock;
-      if (weatherEl && weatherEl.textContent !== dayNight.weather.name) weatherEl.textContent = dayNight.weather.name;
-      if (tempEl) tempEl.textContent = `${dayNight.temp}\u00b0C`;
-      if (prayerInfoEl) {
-        const np = dayNight.nextPrayer();
-        const text = `Next: ${np.name} ${formatClock(np.hour)}`;
-        if (prayerInfoEl.textContent !== text) prayerInfoEl.textContent = text;
-      }
-    }
-    if (toastTimer > 0) {
-      toastTimer -= dt;
-      if (toastTimer <= 0) toastEl.classList.remove('show');
-    }
-    if (subtitleTimer > 0) {
-      subtitleTimer -= dt * 1000;
-      if (subtitleTimer <= 0 && subtitleEl) subtitleEl.classList.add('hidden');
-    }
-    if (!objectiveDone) {
-      const nearHome = Math.hypot(state.pos.x - (-63.4), state.pos.z - (-35)) < 4.5;
-      if (nearHome && elapsed > 2.0) {
-        objectiveText.textContent = 'Welcome home. Karachi is yours to explore.';
-        objectiveDone = true;
-        visited.add('Home');
-        showToast('Home reached. Karachi is yours to explore.', 3.2);
-        setTimeout(() => objectiveEl.classList.add('fade'), 3200);
-      } else if (state.speed > 1 && elapsed > 11) {
-        objectiveEl.classList.add('fade');
-      }
-    }
-    if (elapsed > 13) desktopHint.classList.add('fade');
-
-    if (actionQueued) {
-      actionQueued = false;
-      doAction();
-    }
-    refreshAction();
-
-    if (frameNo % quality.minimapEvery === 0) minimap.draw(state.pos.x, state.pos.z, state.facing, npcs.getDots());
-  }
-
-  // ---------------------------------------------------------------------------
-  // Resize + frame loop
-  // ---------------------------------------------------------------------------
-  function onResize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    state.baseFov = camera.aspect < 0.85 ? 64 : 50;
-    camera.fov = state.baseFov;
-    camera.updateProjectionMatrix();
-  }
   window.addEventListener('resize', onResize);
-  window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
-  onResize();
 
-  let lastTime = performance.now();
-  fpsTime = lastTime;
-  let lowFpsStreak = 0;
-  let highFpsStreak = 0;
-  let autoLowChecks = 0;
-  let startedAt = 0;
+  initQuality();
+  updateMuteUi();
+  updateStats();
+  updateIntroFoot();
+  updateTicketIdle();
+  resizeNow();
 
-  // ---------------------------------------------------------------------------
-  // Graphics quality: apply a tier live (no page reload). The gear button calls
-  // this; the rows below only touch things that can change at runtime.
-  // ---------------------------------------------------------------------------
-  const QUALITY_TUNED = new WeakSet();
-  function tuneMaterial(m, keepMaps, forceDirty) {
-    if (!m || !m.isMeshStandardMaterial) return;
-    if (!QUALITY_TUNED.has(m)) {
-      QUALITY_TUNED.add(m);
-      m.userData.qNormalMap = m.normalMap || null;
-      m.userData.qRoughnessMap = m.roughnessMap || null;
-    }
-    const n = keepMaps ? m.userData.qNormalMap : null;
-    const r = keepMaps ? m.userData.qRoughnessMap : null;
-    if (m.normalMap === n && m.roughnessMap === r && !forceDirty) return;
-    m.normalMap = n;
-    m.roughnessMap = r;
-    m.needsUpdate = true;
-  }
-
-  function applyQuality(name, { persist = true } = {}) {
-    const next = qualityTier(name);
-    const shadowChanged = (quality.shadow > 0) !== (next.shadow > 0);
-    quality = next;
-    if (persist) {
-      try { localStorage.setItem(QUALITY_KEY, quality.name); } catch { /* private mode */ }
-    }
-    // Resolution and adaptive resolution bounds.
-    renderScale = quality.maxDpr;
-    renderer.setPixelRatio(renderScale);
-    lowFpsStreak = 0;
-    highFpsStreak = 0;
-    // View distance, fog, camera range and streaming radius.
-    scene.fog.near = quality.fogNear;
-    scene.fog.far = quality.fogFar;
-    camera.far = quality.far;
-    camera.updateProjectionMatrix();
-    sky.scale.setScalar(Math.min(1, (quality.far * 0.8) / 1000));
-    streamer.loadRadius = quality.draw;
-    streamer.unloadRadius = quality.draw + 36;
-    streamer.budget = quality.budget;
-    streamer.snapBudget = quality.snapBudget;
-    streamer.timer = 0;
-    // Sky cloud detail.
-    skyMat.defines.SKY_OCTAVES = quality.skyOct;
-    skyMat.needsUpdate = true;
-    // Shadows.
-    const shadowsOn = quality.shadow > 0;
-    sun.castShadow = shadowsOn;
-    renderer.shadowMap.enabled = shadowsOn;
-    renderer.shadowMap.autoUpdate = quality.shadowRefresh <= 1;
-    if (shadowsOn) {
-      const size = quality.shadow;
-      const high = size >= 2048;
-      sun.shadow.mapSize.set(size, size);
-      if (sun.shadow.map) {
-        sun.shadow.map.dispose();
-        sun.shadow.map = null;
-      }
-      const range = high ? (isHandset ? 40 : 48) : 34;
-      const cam = sun.shadow.camera;
-      cam.left = -range;
-      cam.right = range;
-      cam.top = range;
-      cam.bottom = -range;
-      cam.near = 10;
-      cam.far = high ? (isHandset ? 150 : 190) : 130;
-      cam.updateProjectionMatrix();
-      sun.shadow.radius = high ? 2.4 : 1.6;
-    }
-    // How many local people are drawn and animated.
-    npcs.setMaxActive(quality.npc);
-    // Day/night fog range and the number of moving traffic vehicles.
-    dayNight.setQuality(quality);
-    dayNight.refresh();
-    vehicles.setTrafficCount(trafficCountFor(quality.name));
-    // Normal and roughness maps, plus texture filtering.
-    for (const m of Object.values(materials)) tuneMaterial(m, quality.pbrMaps, shadowChanged);
-    scene.traverse((o) => {
-      if (!o.isMesh || !o.material) return;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) tuneMaterial(m, quality.pbrMaps, shadowChanged);
-    });
-    const tuneTex = (t) => {
-      if (t && t.isTexture) {
-        t.anisotropy = quality.aniso;
-        t.needsUpdate = true;
-      }
-    };
-    for (const v of Object.values(textures)) {
-      if (v && v.isTexture) tuneTex(v);
-      else if (v) for (const t of Object.values(v)) tuneTex(t);
-    }
-    // Release cells that are now out of range right away.
-    streamer.update(state.pos.x, state.pos.z, 0, false);
-  }
-
-  function frame(now) {
-    const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000));
-    lastTime = now;
-    elapsed += dt;
-    frameNo++;
-
-    // clock, sun, sky, weather and prayer times
-    dayNight.update(dt);
-    updatePlayer(dt);
-    updateCamera(dt);
-    // keep the sky dome centred on the camera so it is never clipped by the far plane
-    sky.position.copy(camera.position);
-    timeUniform.value = elapsed;
-    world.update(elapsed);
-    // local people walk, work and talk in Urdu while the player is near them
-    // indoors the city is unloaded, so more of the jamaat / family can be shown
-    const insideNow = interiors.locate(state.pos.x, state.pos.z);
-    const npcCap = insideNow ? Math.max(quality.npc, quality.name === 'high' ? 8 : quality.name === 'medium' ? 5 : 4) : quality.npc;
-    if (npcs.maxActive !== npcCap) npcs.setMaxActive(npcCap);
-    npcs.setActiveRadius(insideNow ? (insideNow.startsWith('Home') ? 9 : 11) : 68);
-    // people step aside / wait when a car or bike comes near
-    npcs.setThreats(vehicles.getThreats());
-    npcs.update(dt, elapsed, state.pos.x, state.pos.z);
-    vehicles.npcPositions = npcs.getActivePositions();
-    // moving traffic keeps to the left and slows down for the player and people
-    vehicles.updateTraffic(dt, state.pos.x, state.pos.z, !!vehicles.driving, state.pos.x, state.pos.z);
-    vehicles.setTrafficCount(trafficCountFor(quality.name));
-    vehicles.setHeadlights(!!vehicles.driving && dayNight.nightF > 0.45);
-    // stream cells in as the player moves, and release cells left far behind
-    streamer.update(state.pos.x, state.pos.z, dt, false);
-
-    // Azan at the five prayer times
-    for (const ev of dayNight.events) {
-      if (ev.type !== 'azan') continue;
-      audio.azan(ev.prayer);
-      const ur = { Fajr: 'الفجر', Zuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' }[ev.prayer] || '';
-      showToast(`Azan-e-${ev.prayer} ${ur}`, 5);
-      showSubtitle(`Azan-e-${ev.prayer} ${ur}`, {
-        ro: 'Allahu Akbar, Allahu Akbar — hayya alas-salah, hayya alal-falah',
-        ur: 'اللہ اکبر، اللہ اکبر — حی علی الصلاۃ، حی علی الفلاح',
-      }, 9000);
-    }
-    dayNight.events.length = 0;
-
-    // keep the sun/moon shadow frustum centred on the player; snap to reduce shimmer
-    const sx = Math.round(state.pos.x / 4) * 4;
-    const sz = Math.round(state.pos.z / 4) * 4;
-    const sdir = dayNight.sunDir;
-    sun.position.set(sx + sdir.x * 78, 6 + sdir.y * 78, sz + sdir.z * 78);
-    streetGlow.position.set(state.pos.x, 6.2, state.pos.z);
-    streetGlow.intensity = 70 * dayNight.nightF;
-    sun.target.position.set(sx, 0, sz);
-    sun.target.updateMatrixWorld();
-    if (quality.shadow > 0 && quality.shadowRefresh > 1) {
-      // Always draw the shadow map on the first frames, before the manual
-      // refresh schedule starts, so every material compiles with a ready map.
-      renderer.shadowMap.needsUpdate = frameNo <= 2 || frameNo % quality.shadowRefresh === 0;
-    }
-
-    updateHud(dt);
-    renderer.render(scene, camera);
-
-    fpsFrames++;
-    if (now - fpsTime > 500) {
-      fps = (fpsFrames * 1000) / (now - fpsTime);
-      fpsFrames = 0;
-      fpsTime = now;
-
-      // city / weather / engine ambience follows the scene
-      audio.updateAmbient({
-        traffic: 0.35 + Math.min(0.5, vehicles.trafficVisible * 0.09),
-        cloud: dayNight.weather.cloud,
-        wind: dayNight.weather.wind,
-        rain: dayNight.weather.rain,
-        speed: clamp(state.speed / 20, 0, 1),
-      });
-
-      // Adaptive resolution: if the device struggles, render fewer pixels; if it
-      // runs freely, raise the resolution again (up to the tier's pixel ratio cap).
-      const minDpr = Math.min(quality.floorDpr, quality.maxDpr);
-      if (minDpr < quality.maxDpr) {
-        if (fps < 26) {
-          lowFpsStreak++;
-          highFpsStreak = 0;
-        } else if (fps > 50) {
-          highFpsStreak++;
-          lowFpsStreak = 0;
-        } else {
-          lowFpsStreak = 0;
-          highFpsStreak = 0;
-        }
-        if (lowFpsStreak >= 2 && renderScale > minDpr) {
-          renderScale = Math.max(minDpr, renderScale - 0.2);
-          renderer.setPixelRatio(renderScale);
-          lowFpsStreak = 0;
-        } else if (highFpsStreak >= 4 && renderScale < quality.maxDpr) {
-          renderScale = Math.min(quality.maxDpr, renderScale + 0.1);
-          renderer.setPixelRatio(renderScale);
-          highFpsStreak = 0;
-        }
-      }
-
-      // Automatic quality drop: a slow device is moved down a tier instead of
-      // leaving the player on a laggy setting. A manual pick from the gear panel
-      // (or a URL tier) is never overridden.
-      if (fps < 24) autoLowChecks++;
-      else autoLowChecks = 0;
-      if (!manualQuality && autoLowChecks >= 3 && quality.name !== 'low' && startedAt > 0 && now - startedAt > 5000) {
-        autoLowChecks = 0;
-        const next = quality.name === 'high' ? 'medium' : 'low';
-        applyQuality(next, { persist: false });
-        autoStepNote = next;
-        refreshQualityUi();
-        showToast(`Auto graphics: ${quality.label} for smooth play`, 2.6);
-      }
-    }
-
-    if (!started) {
-      started = true;
-      startedAt = now;
-      lastLocation = currentLocation(state.pos.x, state.pos.z);
-      locationEl.textContent = lastLocation;
-      loadingEl.classList.add('done');
-      hudEl.classList.remove('hidden');
-      document.body.dataset.ready = '1';
-    }
-  }
-
-  // Used by automated checks; harmless in normal play
-  window.__game = {
-    getState() {
-      return {
-        ready: started,
-        x: state.pos.x,
-        y: state.y,
-        z: state.pos.z,
-        speed: state.speed,
-        running: state.running,
-        grounded: state.grounded,
-        facing: state.facing,
-        yaw: state.yaw,
-        pitch: state.pitch,
-        camDist: state.camDist,
-        location: currentLocation(state.pos.x, state.pos.z),
-        fps: Math.round(fps),
-        drawCalls: renderer.info.render.calls,
-        triangles: renderer.info.render.triangles,
-        geometries: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
-        touch: isTouch,
-        colliders: world.colliders.length,
-        trees: world.mapData.trees.length,
-        buildings: world.mapData.buildings.length,
-        vehicles: world.mapData.vehicles.length,
-        treeCards: world.treeInfo?.cards || 0,
-        treeCells: world.treeInfo?.treeCells || 0,
-        chunks: world.chunks || 0,
-        streamItems: streamer.items.length,
-        loadedCells: streamer.loadedCount,
-        loads: streamer.loads,
-        unloads: streamer.unloads,
-        pixelRatio: renderer.getPixelRatio(),
-        drawDistance: quality.draw,
-        quality: quality.name,
-        lowPower: quality.name !== 'high',
-        manualQuality,
-        autoQuality: autoStepNote || null,
-        npcs: npcs.getStats(),
-        landmarks: world.mapData.landmarks.map((l) => l.name),
-        clock: dayNight.clock,
-        tod: dayNight.tod,
-        day: dayNight.day,
-        weather: dayNight.weather.name,
-        temp: dayNight.temp,
-        night: Math.round(dayNight.nightF * 100) / 100,
-        prayerTimes: Object.fromEntries(Object.entries(dayNight.prayers).map(([k, v]) => [k, formatClock(v)])),
-        nextPrayer: dayNight.nextPrayer(),
-        driving: vehicles.driving ? { type: vehicles.driving.type, isBike: vehicles.driving.isBike, speed: Math.round(vehicles.driving.speed * 10) / 10 } : null,
-        trafficVisible: vehicles.trafficVisible,
-        trafficSlots: vehicles.traffic.length,
-        interior: interiors.locate(state.pos.x, state.pos.z),
-        action: currentAction ? { type: currentAction.type, label: currentAction.label } : null,
-        audioStarted: audio.started,
-        muted: audio.muted,
-        speech: audio.speechOK || audio.nativeTTS,
-        speechVoices: {
-          urdu: !!(audio.urduVoice || audio.nativeUrdu),
-          hindi: !!(audio.hindiVoice || audio.nativeHindi),
-          arabic: !!(audio.arabicVoice || audio.nativeArabic),
-          native: audio.nativeTTS,
-          engine: audio.engine,
-          voiceClips: audio.voiceIndex ? Object.keys(audio.voiceIndex).length : 0,
-          azanClip: !!audio.azanBuffer,
-        },
-        playerVisible: player.root.visible,
-        playerPos: { x: player.root.position.x, y: player.root.position.y, z: player.root.position.z },
-        trafficDrivers: vehicles.traffic.filter((c) => c.visible && c.driver).length,
-        looks: looks.length,
-        subtitle: subtitleEl && !subtitleEl.classList.contains('hidden') ? subtitleTextEl.textContent : null,
-        subtitleUrdu: subtitleUrduEl ? subtitleUrduEl.textContent : null,
-        voiceRange: VOICE_RANGE,
-      };
-    },
-    teleport(x, z, yaw = state.yaw) {
-      if (vehicles.driving) vehicles.exit();
-      teleportPlayer(x, z, yaw);
-    },
-    setTime(h) {
-      dayNight.setTime(h);
-      return { clock: dayNight.clock, night: dayNight.nightF, weather: dayNight.weather.name };
-    },
-    triggerAzan(prayer = 'Zuhr') {
-      audio.azan(prayer);
-      showToast(`Azan-e-${prayer}`, 5);
-    },
-    action() {
-      refreshAction();
-      doAction();
-      return this.getState();
-    },
-    driveInput(throttle = 0, steer = 0, seconds = 1, boost = false, brake = false) {
-      let left = seconds;
-      while (left > 1e-6) {
-        const dt = Math.min(1 / 60, left);
-        const d2 = vehicles.drive(dt, { throttle, steer, brake, boost, px: state.pos.x, pz: state.pos.z });
-        if (!d2) break;
-        state.pos.x = d2.x;
-        state.pos.z = d2.z;
-        state.yaw = d2.heading + Math.PI;
-        player.update(dt, {
-          x: d2.x, y: 0, z: d2.z, facing: d2.heading, speed: 0, running: false, grounded: true, vy: 0,
-          ride: d2.isBike ? 'bike' : 'car', steer: d2.steer,
-          rideY: d2.isBike ? -0.17 : clamp((d2.parked?.height || 1.5) - 2.06, -0.5, 0.0),
-        });
-        updateCamera(dt);
-        left -= dt;
-      }
-      return this.getState();
-    },
-    enterVehicle() {
-      const pk = vehicles.nearestParked(state.pos.x, state.pos.z, 6);
-      if (!pk) return { ok: false };
-      const d = vehicles.enter(pk);
-      if (d) { state.pos.set(d.x, 0, d.z); state.yaw = d.heading + Math.PI; updateCamera(0, true); }
-      return { ok: !!d, type: pk.type };
-    },
-    setView(yaw, pitch) {
-      state.yaw = yaw;
-      state.pitch = clamp(pitch, 0.04, 0.56);
-      updateCamera(0, true);
-    },
-    // Deterministic sim helpers for automated checks (no extra rendering cost).
-    press(code, down = true) {
-      if (down) {
-        keys.add(code);
-        if (code === 'Space') jumpQueued = true;
-      } else {
-        keys.delete(code);
-      }
-    },
-    simulate(seconds, step = 1 / 60) {
-      let left = seconds;
-      while (left > 1e-6) {
-        const dt = Math.min(step, left);
-        updatePlayer(dt);
-        updateCamera(dt);
-        left -= dt;
-      }
-      return this.getState();
-    },
-    world,
-    scene,
-    camera,
-    renderer,
-    player,
-    npcs,
-    audio,
-    dayNight,
-    vehicles,
-    interiors,
-  };
-
-  // ---------------------------------------------------------------------------
-  // Graphics quality button + panel
-  // ---------------------------------------------------------------------------
-  const qualityBtn = document.getElementById('qualityBtn');
-  const qualityPanel = document.getElementById('qualityPanel');
-  const qualityNote = document.getElementById('qualityNote');
-  const qualityBtns = [...document.querySelectorAll('.quality-option')];
-  const qualityNotes = {
-    low: 'Fastest. Shorter view, no shadows, lower resolution, fewer people.',
-    medium: 'Balanced. Smooth on most phones. Drops to Low by itself if needed.',
-    high: 'Best look. Full view, sharper shadows, highest resolution, more people.',
-  };
-  function refreshQualityUi() {
-    for (const b of qualityBtns) b.classList.toggle('active', b.dataset.quality === quality.name);
-    qualityNote.textContent = qualityNotes[quality.name];
-  }
-  function setQualityPanelOpen(open) {
-    qualityPanel.classList.toggle('hidden', !open);
-    qualityBtn.classList.toggle('active', open);
-    qualityBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-  qualityBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setQualityPanelOpen(qualityPanel.classList.contains('hidden'));
-  });
-  for (const b of qualityBtns) {
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const name = b.dataset.quality;
-      manualQuality = true;
-      if (name === quality.name) return;
-      applyQuality(name);
-      refreshQualityUi();
-      showToast(`Graphics: ${quality.label}`, 1.8);
-    });
-  }
-  refreshQualityUi();
-  applyQuality(quality.name, { persist: false });
-
-  updateCamera(0, true);
-  renderer.setAnimationLoop(frame);
-  setTimeout(() => {
-    if (!started) {
-      started = true;
-      loadingEl.classList.add('done');
-      hudEl.classList.remove('hidden');
-      document.body.dataset.ready = '1';
-    }
-  }, 1500);
+  state.phase = 'intro';
+  world.held.group.visible = false;
+  setIntroCamera(0);
+  tickWorld(0.016);
+  updatePrompt(true);
+  renderer.render(scene, camera);
+  $('loading').classList.add('done');
+  introEl.classList.remove('hidden');
+  requestAnimationFrame(frame);
 }
 
-init().catch((err) => {
-  console.error('Failed to start Karachi City', err);
-  loadingText.textContent = `Could not start the game: ${err?.message || err}`;
-  const loader = loadingEl.querySelector('.loader');
-  if (loader) loader.style.display = 'none';
-});
+function resizeNow() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (state.phase === 'intro') setIntroCamera(introClock);
+  else updateCameraPose(0);
+  applyPixelRatio();
+  updateQualityUi();
+}
+function onResize() { resizeNow(); }
+
+// ------------------------------------------------------------------ frame loop
+let lastT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!lastT) lastT = now;
+  const raw = Math.min(0.5, Math.max(0.0005, (now - lastT) / 1000));
+  const dt = Math.min(0.05, raw);
+  lastT = now;
+  introClock += dt;
+  state.time += dt;
+  if (state.phase === 'intro') {
+    updateCameraPose(0);
+    world.held.update(dt, state.time, false);
+    animateStatic(dt);
+  } else if (state.phase === 'playing') {
+    if (!state.modalOpen) {
+      update(dt);
+    } else {
+      updateCameraPose(0);
+      world.held.update(dt, state.time, false);
+      animateStatic(dt);
+      updatePrompt();
+    }
+    updateBubbles();
+  }
+  tickWorld(dt);
+  frameCount++;
+  if (renderer.shadowMap.enabled && frameCount % TIERS[tierName].shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+  trackPerf(raw);
+}
+
+// ------------------------------------------------------------------ debug / test API
+function simulate(seconds) {
+  const dt = 1 / 60;
+  let left = Math.max(0, seconds);
+  let guard = 0;
+  while (left > 1e-6 && state.phase === 'playing' && guard++ < 60 * 600) {
+    const s = Math.min(dt, left);
+    state.time += s;
+    if (!state.modalOpen) update(s);
+    else { updateCameraPose(0); animateStatic(s); }
+    world.held.update(s, state.time, false);
+    tickWorld(s);
+    left -= s;
+    if (state.modalOpen) break;
+  }
+  updateBubbles();
+  return getState();
+}
+
+function debugLookAt(id) {
+  if (state.phase === 'intro') startShift(false);
+  let p = null;
+  if (id === 'customer') {
+    const c = (state.order && state.order.customer) || queue[0];
+    if (!c) return { ok: false, reason: 'no customer' };
+    p = new THREE.Vector3(c.group.position.x, 1.08 * c.preset.height, c.group.position.z);
+  } else if (id === 'counter') {
+    p = new THREE.Vector3(0, 1.12, 0.0);
+  } else if (STATIONS[id]) {
+    p = STATIONS[id].pos.clone();
+  } else return { ok: false, reason: 'unknown target' };
+  const eye = camera.position;
+  const dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z;
+  state.yaw = Math.atan2(-dx, -dz);
+  state.pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.15, 0.85);
+  state.introT = 1;
+  updateCameraPose(0);
+  refreshTarget();
+  updatePrompt(true);
+  return { ok: true, yaw: state.yaw, pitch: state.pitch, target: state.aim ? state.aim.id : null, targetType: state.aim ? state.aim.type : null };
+}
+
+function getState() {
+  const o = state.order;
+  return {
+    phase: state.phase, started: state.started, modalOpen: state.modalOpen,
+    day: state.day, level: dayLevel(state.day), title: dayTitle(state.day),
+    cash: state.cash, bestCash: state.bestCash, earnedToday: state.earnedToday,
+    servedToday: state.servedToday, servedTotal: state.servedTotal, target: state.target, nextDayTarget: Math.min(8, 5 + state.day),
+    streak: state.streak, bestStreak: state.bestStreak, rating: Number(formatRating()), ratingCount: state.ratingCount,
+    order: o ? { number: o.number, customer: o.customer.name, item: o.item.id, itemName: o.item.name, price: o.item.price, patience: Number(o.patience.toFixed(1)), maxPatience: o.maxPatience, eggs: o.item.eggs, cheese: o.item.cheese } : null,
+    step: o ? state.step : -1, stepId: o ? STEP_ORDER[state.step] : null,
+    cook: state.cook ? {
+      bunTaken: state.cook.bunTaken, toast: { ...state.cook.toast }, eggsTaken: state.cook.eggsTaken, eggsRequired: state.cook.eggsRequired,
+      fry: { ...state.cook.fry }, toppingIdx: state.cook.toppingIdx, assemble: state.cook.assemble, wrapped: state.cook.wrapped, parcelPicked: state.cook.parcelPicked,
+    } : null,
+    aim: state.aim ? state.aim.id : null, aimType: state.aim ? state.aim.type : null,
+    holding: state.holding,
+    prompt: prompt.classList.contains('hidden') ? null : { title: promptTitle.textContent, sub: promptSub.textContent, dim: prompt.classList.contains('dim'), key: promptKey.textContent },
+    ticketVisible: !ticketBody.classList.contains('hidden'), ticketTitle: ticketItem.textContent, ticketPrice: ticketPrice.textContent,
+    queue: queue.map((c) => ({ name: c.name, state: c.state, slot: c.slot, item: c.itemChoice ? c.itemChoice.id : null, pos: [Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2))] })),
+    customers: customers.map((c) => ({ name: c.name, state: c.state, bubble: c.bubbleMode, bubbleText: c.bubbleEl.textContent, pos: [Number(c.group.position.x.toFixed(2)), Number(c.group.position.z.toFixed(2))], rot: Number(c.group.rotation.y.toFixed(2)) })),
+    player: { x: Number(player.x.toFixed(3)), z: Number(player.z.toFixed(3)), yaw: Number(state.yaw.toFixed(3)), pitch: Number(state.pitch.toFixed(3)) },
+    camera: [Number(camera.position.x.toFixed(2)), Number(camera.position.y.toFixed(2)), Number(camera.position.z.toFixed(2))], fov: camera.fov,
+    quality: tierName, autoQuality, manualQuality, pixelRatio: Number(renderer.getPixelRatio().toFixed(2)), renderScale,
+    shadows: renderer.shadowMap.enabled, fogFar: scene.fog.far, fps: Number(fps.toFixed(1)),
+    drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+    audio: { ready: !!audio.ctx, muted: audio.muted, state: audio.ctx ? audio.ctx.state : 'none' },
+    toast: toast.classList.contains('show') ? toast.textContent : '', guideActive: guide.classList.contains('hidden') ? null : Array.from(guide.children).findIndex((p) => p.classList.contains('active')),
+  };
+}
+
+window.__game = {
+  start() { startShift(false); return getState(); },
+  spawn(item = null, presetIndex = null) { if (state.phase === 'playing' && !state.modalOpen) spawnCustomer(item, presetIndex != null ? LOOK_PRESETS[presetIndex] : null, true); return getState(); },
+  simulate, lookAt: debugLookAt,
+  use() { pressUse(); releaseUse(); return getState(); },
+  hold(sec) {
+    pressUse();
+    const n = Math.max(1, Math.round(sec * 60));
+    for (let i = 0; i < n; i++) { updateHold(1 / 60); updatePrompt(); }
+    releaseUse();
+    updateGuide();
+    return getState();
+  },
+  press() { pressUse(); return getState(); },
+  release() { releaseUse(); return getState(); },
+  nextDay() { nextDay(); return getState(); },
+  setQuality(q) { if (TIERS[q]) { applyQuality(q, { manual: true }); saveQuality(); } return getState(); },
+  setAuto(on) { autoQuality = !!on; manualQuality = !on; return getState(); },
+  mute(m) { audio.init(); audio.setMuted(!!m); updateMuteUi(); return getState(); },
+  reset() { resetSave(); updatePrompt(true); return getState(); },
+  clearSave() { resetSave(); return getState(); },
+  getState, state, world, camera, scene, renderer, customers, queue,
+};
+
+boot().catch((e) => console.error('Boot failed', e));
